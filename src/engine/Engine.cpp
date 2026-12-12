@@ -359,13 +359,19 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int n
                                                int numOutputs, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
     juce::ignoreUnused (inputs, numInputs);
+    if (deviceRate.load() != sr)
+    {
+        for (int ch = 0; ch < numOutputs; ++ch)
+            if (outputs[ch] != nullptr)
+                juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+        return;
+    }
     process (outputs, numOutputs, numSamples);
 }
 
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
-    if (device != nullptr && (device->getCurrentSampleRate() != sr || device->getCurrentBufferSizeSamples() > maxBlock))
-        prepare (device->getCurrentSampleRate(), juce::jmax (512, device->getCurrentBufferSizeSamples()));
+    deviceRate.store (device != nullptr ? device->getCurrentSampleRate() : 0.0);
 }
 
 std::vector<TrackProcessor::VoiceInfo> Engine::voicesOf (const juce::String& trackId) const

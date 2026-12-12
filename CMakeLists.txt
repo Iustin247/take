@@ -35,6 +35,8 @@ target_link_libraries(take_juce
         juce::juce_dsp
         juce::juce_graphics
         juce::juce_gui_basics
+        juce::juce_audio_processors
+        juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags)
 target_compile_definitions(take_juce
@@ -56,7 +58,12 @@ target_compile_definitions(take_juce INTERFACE $<TARGET_PROPERTY:take_juce,COMPI
 juce_add_binary_data(take_resources
     HEADER_NAME TakeResources.h
     NAMESPACE TakeRes
-    SOURCES resources/demo/low_water.json)
+    SOURCES
+        resources/demo/low_water.json
+        resources/fonts/IBMPlexSans-Regular.ttf
+        resources/fonts/IBMPlexSans-Medium.ttf
+        resources/fonts/IBMPlexMono-Regular.ttf
+        resources/fonts/IBMPlexMono-Medium.ttf)
 
 # --------------------------------------------------------------------------------------------------
 # take_lib = core + engine + assets + ai. No UI, no audio device in core.
@@ -70,13 +77,33 @@ target_include_directories(take_lib PUBLIC src)
 target_compile_definitions(take_lib PUBLIC TAKE_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(take_lib
     PUBLIC take_juce
-    PRIVATE take_resources juce::juce_recommended_warning_flags)
+    PUBLIC take_resources
+    PRIVATE juce::juce_recommended_warning_flags)
+
+# --------------------------------------------------------------------------------------------------
+# take_ui: session, commands, widgets, panes, editors, popups.
+file(GLOB_RECURSE TAKE_UI_SOURCES CONFIGURE_DEPENDS src/ui/*.cpp src/ui/*.h)
+add_library(take_ui STATIC ${TAKE_UI_SOURCES})
+target_link_libraries(take_ui
+    PUBLIC take_lib
+    PRIVATE juce::juce_recommended_warning_flags)
+
+# --------------------------------------------------------------------------------------------------
+# Take.exe
+juce_add_gui_app(Take
+    PRODUCT_NAME "TAKE"
+    VERSION ${PROJECT_VERSION}
+    COMPANY_NAME "TAKE")
+file(GLOB_RECURSE TAKE_APP_SOURCES CONFIGURE_DEPENDS src/app/*.cpp src/app/*.h)
+target_sources(Take PRIVATE ${TAKE_APP_SOURCES})
+target_link_libraries(Take PRIVATE take_ui juce::juce_recommended_warning_flags)
+set_target_properties(Take PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 # --------------------------------------------------------------------------------------------------
 if(TAKE_BUILD_TESTS)
     file(GLOB_RECURSE TAKE_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
     add_executable(take_tests ${TAKE_TEST_SOURCES})
-    target_link_libraries(take_tests PRIVATE take_lib Catch2::Catch2 juce::juce_recommended_warning_flags)
+    target_link_libraries(take_tests PRIVATE take_ui Catch2::Catch2 juce::juce_recommended_warning_flags)
     enable_testing()
     add_test(NAME take_tests COMMAND take_tests)
 endif()

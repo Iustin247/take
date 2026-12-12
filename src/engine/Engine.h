@@ -53,8 +53,11 @@ public:
     void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs,
                                            int numOutputs, int numSamples,
                                            const juce::AudioIODeviceCallbackContext& context) override;
+    // Only records the device's rate. If it differs from the prepared rate the engine plays silence until the
+    // message thread detaches it, calls prepare() and update(), and attaches it again (see Session).
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
     void audioDeviceStopped() override {}
+    double deviceSampleRate() const noexcept { return deviceRate.load(); }
 
     // ---- tests ---------------------------------------------------------------------------------------
     std::vector<TrackProcessor::VoiceInfo> voicesOf (const juce::String& trackId) const;
@@ -86,6 +89,7 @@ private:
     std::atomic<int> pendingCountIn { 0 };
     std::atomic<bool> metronomeOn { false };
     std::atomic<float> reverbReturn { 1.0f }, echoReturn { 1.0f };
+    std::atomic<double> deviceRate { 0.0 };
 
     // published state
     std::atomic<bool> playingNow { false }, countingInNow { false };

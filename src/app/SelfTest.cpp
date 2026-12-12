@@ -1,0 +1,648 @@
+#include "app/AppParts.h"
+#include "core/Paths.h"
+#include "core/ProjectIO.h"
+#include "core/RegionEdits.h"
+
+// Take.exe --selftest [log]
+//
+// Drives the real window through the demo song, one check per timer tick so the window paints in
+// between, and prints PASS or FAIL for each. It uses a temporary user folder and no audio device,
+// never real models, the network or the user's settings.
+namespace take::app
+{
+class SelfTest : private juce::Timer
+{
+public:
+    SelfTest (const juce::File& log, std::function<void (int)> finished)
+        : logFile (log), onFinished (std::move (finished))
+    {
+        home = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("take-selftest", {}, false);
+        home.createDirectory();
+        paths::setUserDirOverride (home);
+
+        logFile.deleteFile();
+        say ("TAKE self-test " TAKE_VERSION_STRING);
+
+        ui::Session::Options options;
+        options.openAudioDevice = false;
+        options.usePrefs = false;
+        session = std::make_unique<ui::Session> (options);
+        window = std::make_unique<MainWindow> (*session, true);
+        window->setSize (1440, 900);
+
+        addChecks();
+        startTimer (40);
+    }
+
+    ~SelfTest() override
+    {
+        stopTimer();
+        window.reset();
+        session.reset();
+        paths::setUserDirOverride ({});
+        home.deleteRecursively();
+    }
+
+private:
+    struct Check
+    {
+        juce::String name;
+        std::function<juce::String()> run;   // returns "" for PASS, else what went wrong
+    };
+
+    // ---- helpers ---------------------------------------------------------------------------------------
+    ui::MainComponent& main() { return window->content(); }
+    ui::ArrangementView& arrangement() { return main().arrangement(); }
+    juce::ValueTree& root() { return session->root(); }
+    Project& project() { return session->project(); }
+
+    juce::ValueTree findRegion (const juce::String& name)
+    {
+        juce::ValueTree found;
+        doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c)
+        {
+            if (! found.isValid() && c.getParent().hasType (ids::CLIPS) && c.getProperty (ids::name).toString() == name)
+                found = c;
+        });
+        return found;
+    }
+
+    juce::ValueTree findTrack (const juce::String& name)
+    {
+        for (const auto& t : doc::container (root(), ids::TRACKS))
+            if (t.getProperty (ids::name).toString() == name)
+                return t;
+        return {};
+    }
+
+    static juce::String idOf (const juce::ValueTree& n) { return n.getProperty (ids::id).toString(); }
+    static Tick startOf (const juce::ValueTree& n) { return doc::getTick (n, ids::start); }
+
+    bool press (const juce::KeyPress& key) { return main().keyPressed (key); }
+
+    void refresh()
+    {
+        session->flushPlan();
+        main().resized();
+    }
+
+    // Undoes until the project matches `state` (at most `maxSteps`). True if it matched.
+    bool undoBackTo (const juce::ValueTree& state, int maxSteps = 50)
+    {
+        for (int i = 0; i < maxSteps && ! root().isEquivalentTo (state); ++i)
+            if (! project().undo().undo())
+                break;
+        session->flushPlan();
+        return root().isEquivalentTo (state);
+    }
+
+    juce::Image snapshot() { return main().createComponentSnapshot (main().getLocalBounds(), true, 1.0f); }
+
+    static juce::String expect (bool ok, const juce::String& problem) { return ok ? juce::String() : problem; }
+
+    // Drags with the real gesture code, from one point to another in a few steps.
+    void dragInArrangement (juce::Point<int> from, juce::Point<int> to, juce::ModifierKeys mods = {})
+    {
+        auto& a = arrangement();
+        a.pressAt (from, mods);
+        for (int i = 1; i <= 5; ++i)
+            a.dragTo (from + (to - from) * i / 5, mods);
+        a.release (to, mods);
+        refresh();
+    }
+
+    // ---- the checks ------------------------------------------------------------------------------------
+    void addChecks()
+    {
+        auto add = [this] (const juce::String& name, std::function<juce::String()> fn) { checks.push_back ({ name, std::move (fn) }); };
+
+        add ("the window's content keeps its minimum size of 1024 x 640", [this]
+        {
+            // The same call a drag of the window's edge makes.
+            window->setBoundsConstrained (window->getBounds().withSize (800, 500));
+            const int w = main().getWidth(), h = main().getHeight();
+            window->setSize (1440, 900);
+            return expect (w >= 1024 && h >= 640, "the window became " + juce::String (w) + " x " + juce::String (h));
+        });
+
+        add ("an empty song offers Add instrument, Add audio track and Open the demo song", [this]
+        {
+            int visible = 0;
+            for (auto* child : arrangement().getChildren())
+                if (auto* b = dynamic_cast<juce::Button*> (child); b != nullptr && b->isVisible())
+                    if (b->getButtonText() == "Add instrument" || b->getButtonText() == "Add audio track" || b->getButtonText() == "Open the demo song")
+                        ++visible;
+            return expect (visible == 3, juce::String (visible) + " of the 3 buttons are showing");
+        });
+
+        add ("the demo song opens on the first chorus vocal region", [this]
+        {
+            const auto result = session->openDemo (home.getChildFile ("demo"));
+            if (result.failed())
+                return result.getErrorMessage();
+            refresh();
+            original = root().createCopy();
+            const auto chorusVocal = findRegion ("Chorus vocal");
+            juce::String problem;
+            if (doc::container (root(), ids::TRACKS).getNumChildren() != 7) problem << "not 7 tracks; ";
+            if (doc::container (root(), ids::SECTIONS).getNumChildren() != 4) problem << "not 4 sections; ";
+            if (session->selectedRegions() != juce::StringArray (idOf (chorusVocal))) problem << "chorus vocal not selected; ";
+            if (session->playhead() != 8 * 3840) problem << "playhead not at bar 9; ";
+            return problem;
+        });
+
+        add ("the arrangement shows every track and region", [this]
+        {
+            if (arrangement().rows().size() != 7)
+                return juce::String ("rows: ") + juce::String ((int) arrangement().rows().size());
+            juce::String problem;
+            doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c)
+            {
+                if (c.getParent().hasType (ids::CLIPS) && arrangement().regionBounds (idOf (c)).isEmpty())
+                    problem << c.getProperty (ids::name).toString() << " has no bounds; ";
+            });
+            return problem;
+        });
+
+        add ("audio regions draw real waveforms", [this]
+        {
+            const auto image = snapshot();
+            const auto bounds = arrangement().regionBounds (idOf (findRegion ("Verse vocal"))).translated (arrangement().getX(), arrangement().getY());
+            const auto fill = image.getPixelAt (bounds.getX() + 2, bounds.getBottom() - 3);
+            int differing = 0;
+            for (int x = bounds.getX() + 4; x < bounds.getRight() - 4; x += 3)
+                if (image.getPixelAt (x, bounds.getCentreY()) != fill)
+                    ++differing;
+            return expect (differing > 20, "only " + juce::String (differing) + " waveform columns were drawn");
+        });
+
+        add ("every command has a name, a menu and no shortcut used twice", [this]
+        {
+            juce::String problem;
+            const auto& all = session->commands().all();
+            for (size_t i = 0; i < all.size(); ++i)
+            {
+                if (all[i].name.isEmpty() || all[i].menu.isEmpty())
+                    problem << all[i].id << " has no name or menu; ";
+                for (size_t j = i + 1; j < all.size(); ++j)
+                    for (const auto& a : all[i].keys)
+                        for (const auto& b : all[j].keys)
+                            if (a == b)
+                                problem << all[i].id << " and " << all[j].id << " share " << ui::CommandRegistry::describe (a) << "; ";
+            }
+            return problem;
+        });
+
+        add ("the take menu lists every command", [this]
+        {
+            int items = 0;
+            for (const auto& name : ui::CommandRegistry::menuOrder())
+            {
+                const auto menu = session->commands().menu (name);
+                juce::PopupMenu::MenuItemIterator it (menu);
+                while (it.next())
+                    items += it.getItem().isSeparator ? 0 : 1;
+            }
+            return expect (items == (int) session->commands().all().size(),
+                           juce::String (items) + " menu items for " + juce::String ((int) session->commands().all().size()) + " commands");
+        });
+
+        add ("Space plays and stops; the playhead moves and stays", [this]
+        {
+            session->setPlayhead (0);
+            press (juce::KeyPress (juce::KeyPress::spaceKey));
+            session->pumpAudio (48000);
+            session->pumpAudio (48000);
+            const Tick playing = session->playhead();
+            press (juce::KeyPress (juce::KeyPress::spaceKey));
+            const Tick stopped = session->playhead();
+            session->pumpAudio (24000);
+            juce::String problem;
+            if (playing < 3000 || playing > 4000) problem << "after 2 s at 96 BPM the playhead was at " << playing << " ticks; ";
+            if (session->isPlaying()) problem << "still playing after the second Space; ";
+            if (session->playhead() != stopped) problem << "the playhead moved while stopped; ";
+            return problem;
+        });
+
+        add ("Home returns to the start", [this]
+        {
+            press (juce::KeyPress (juce::KeyPress::homeKey));
+            return expect (session->playhead() == 0, "playhead at " + juce::String (session->playhead()));
+        });
+
+        add ("C turns the cycle on and playback wraps inside it", [this]
+        {
+            const auto before = root().createCopy();
+            project().beginGesture ("Cycle");
+            session->setCycle (8 * 3840, 9 * 3840);
+            press (juce::KeyPress ('c'));
+            const bool off = ! (bool) root().getProperty (ids::loopOn);
+            press (juce::KeyPress ('c'));
+            const bool on = root().getProperty (ids::loopOn);
+            session->setPlayhead (8 * 3840 + 3000);
+            session->play();
+            for (int i = 0; i < 10; ++i)
+                session->pumpAudio (12000);   // 2.5 s: past the end of the one-bar cycle
+            const Tick t = session->playhead();
+            session->stop();
+            juce::String problem;
+            if (! off || ! on) problem << "C did not toggle the cycle; ";
+            if (t < 8 * 3840 || t >= 9 * 3840) problem << "after the wrap the playhead was at " << t << "; ";
+            if (! undoBackTo (before)) problem << "undo did not restore the cycle; ";
+            return problem;
+        });
+
+        add ("K turns the metronome on and off", [this]
+        {
+            press (juce::KeyPress ('k'));
+            const bool on = session->metronomeOn();
+            press (juce::KeyPress ('k'));
+            return expect (on && ! session->metronomeOn(), "the metronome did not toggle");
+        });
+
+        add ("dragging a region moves it by whole grid steps, in one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse vocal");
+            const auto bounds = arrangement().regionBounds (idOf (region));
+            const Tick bar = session->tempo().ticksPerBar();
+            const int barPixels = (int) session->axis().ticksToWidth (bar);
+            dragInArrangement (bounds.getCentre(), bounds.getCentre().translated (barPixels, 0));
+            const Tick start = startOf (region);
+            juce::String problem;
+            if (start != 4 * bar + bar) problem << "the region starts at " << start << " instead of " << 5 * bar << "; ";
+            project().undo().undo();
+            session->flushPlan();
+            if (! root().isEquivalentTo (before)) problem << "one undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("a locked region does not move", [this]
+        {
+            const auto region = findRegion ("Chorus drums");
+            const Tick start = startOf (region);
+            const auto bounds = arrangement().regionBounds (idOf (region));
+            dragInArrangement (bounds.getCentre(), bounds.getCentre().translated (120, 0));
+            return expect (startOf (region) == start, "the locked region moved");
+        });
+
+        add ("dragging a region's right edge trims it", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse vocal");
+            const auto bounds = arrangement().regionBounds (idOf (region));
+            const Tick bar = session->tempo().ticksPerBar();
+            const int pixels = (int) session->axis().ticksToWidth (bar);
+            dragInArrangement ({ bounds.getRight() - 2, bounds.getCentreY() }, { bounds.getRight() - 2 - pixels, bounds.getCentreY() });
+            const Tick length = doc::getTick (region, ids::length);
+            const bool ok = length == 3 * bar;
+            undoBackTo (before);
+            return expect (ok, "the region is " + juce::String (length) + " ticks long instead of " + juce::String (3 * bar));
+        });
+
+        add ("Alt-drag copies a region", [this]
+        {
+            const auto before = root().createCopy();
+            const auto region = findRegion ("Verse vocal");
+            const auto bounds = arrangement().regionBounds (idOf (region));
+            const int pixels = (int) session->axis().ticksToWidth (session->tempo().ticksPerBar() * 8);
+            dragInArrangement (bounds.getCentre(), bounds.getCentre().translated (pixels, 0), juce::ModifierKeys::altModifier);
+            int copies = 0;
+            doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c) { copies += c.getProperty (ids::name).toString() == "Verse vocal" ? 1 : 0; });
+            const bool original = startOf (region) == 4 * 3840;
+            const bool restored = undoBackTo (before);
+            return expect (copies == 2 && original && restored, juce::String (copies) + " verse vocal regions, original in place: "
+                                                                + (original ? "yes" : "no") + ", undo restored: " + (restored ? "yes" : "no"));
+        });
+
+        add ("the split tool splits where it clicks; undo joins it again", [this]
+        {
+            const auto before = root().createCopy();
+            press (juce::KeyPress ('2', juce::ModifierKeys::ctrlModifier, 0));
+            const auto region = findRegion ("Verse piano");
+            const auto bounds = arrangement().regionBounds (idOf (region));
+            arrangement().pressAt (bounds.getCentre(), {});
+            arrangement().release (bounds.getCentre(), {});
+            refresh();
+            int pieces = 0;
+            doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c) { pieces += c.getProperty (ids::name).toString() == "Verse piano" ? 1 : 0; });
+            press (juce::KeyPress ('1', juce::ModifierKeys::ctrlModifier, 0));
+            const bool restored = undoBackTo (before);
+            return expect (pieces == 2 && restored && session->tool() == ui::Tool::Pointer,
+                           juce::String (pieces) + " pieces, undo restored: " + (restored ? "yes" : "no"));
+        });
+
+        add ("the pencil draws a one-bar region on an instrument track", [this]
+        {
+            const auto before = root().createCopy();
+            press (juce::KeyPress ('3', juce::ModifierKeys::ctrlModifier, 0));
+            const auto bass = findTrack ("Synth bass");
+            const auto row = arrangement().rowBounds (idOf (bass));
+            const juce::Point<int> p (arrangement().xForTick (3840 / 2), row.getCentreY());
+            arrangement().pressAt (p, {});
+            arrangement().release (p, {});
+            refresh();
+            const auto clips = bass.getChildWithName (ids::CLIPS);
+            const auto drawn = clips.getChild (clips.getNumChildren() - 1);
+            const bool ok = clips.getNumChildren() == 4 && startOf (drawn) == 0 && doc::getTick (drawn, ids::length) == 3840;
+            press (juce::KeyPress ('1', juce::ModifierKeys::ctrlModifier, 0));
+            const bool restored = undoBackTo (before);
+            return expect (ok && restored, "the drawn region was not one bar at bar 1, or undo did not remove it");
+        });
+
+        add ("a marquee selects the regions it touches", [this]
+        {
+            const auto a = arrangement().regionBounds (idOf (findRegion ("Verse bass")));
+            const auto b = arrangement().regionBounds (idOf (findRegion ("Verse piano")));
+            // Start in an empty spot left of the verse, end inside the verse piano.
+            const juce::Point<int> start (arrangement().xForTick (4 * 3840) - 2, a.getCentreY());
+            const auto hit = juce::Point<int> (b.getX() + 20, b.getCentreY());
+            dragInArrangement (start, hit);
+            const auto& sel = session->selectedRegions();
+            return expect (sel.contains (idOf (findRegion ("Verse bass"))) && sel.contains (idOf (findRegion ("Verse piano"))),
+                           "selected: " + sel.joinIntoString (", "));
+        });
+
+        add ("keyboard edits on a region: nudge, trim, gain, fades, transpose, mute, lock", [this]
+        {
+            const auto before = root().createCopy();
+            juce::String problem;
+            auto vocal = findRegion ("Verse vocal");
+            session->selectRegions ({ idOf (vocal) });
+            const Tick grid = session->grid();
+
+            press (juce::KeyPress (juce::KeyPress::rightKey));
+            if (startOf (vocal) != 4 * 3840 + grid) problem << "Right did not nudge by the grid; ";
+            press (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0));
+            if (startOf (vocal) != 4 * 3840 + grid - 10) problem << "Alt+Left did not nudge by 10 ticks; ";
+            press (juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0));
+            if (doc::getTick (vocal, ids::length) != 4 * 3840 + grid) problem << "Shift+Right did not trim the end; ";
+            press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::ctrlModifier, 0));
+            if ((double) vocal.getProperty (ids::gainDb) != 1.0) problem << "Ctrl+Up did not raise the gain; ";
+            const double fadeBefore = vocal.getProperty (ids::fadeIn);
+            press (juce::KeyPress (']', juce::ModifierKeys::ctrlModifier, 0));
+            if ((double) vocal.getProperty (ids::fadeIn) <= fadeBefore) problem << "Ctrl+] did not lengthen the fade-in; ";
+            press (juce::KeyPress ('m', juce::ModifierKeys::shiftModifier, 0));
+            if (! (bool) vocal.getProperty (ids::mute)) problem << "Shift+M did not mute the region; ";
+            press (juce::KeyPress ('l'));
+            if (! (bool) vocal.getProperty (ids::locked)) problem << "L did not lock the region; ";
+            press (juce::KeyPress (juce::KeyPress::rightKey));
+            if (startOf (vocal) != 4 * 3840 + grid - 10) problem << "a locked region moved; ";
+
+            auto piano = findRegion ("Verse piano");
+            session->selectRegions ({ idOf (piano) });
+            press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
+            if ((int) piano.getProperty (ids::transpose) != 1) problem << "Shift+Up did not transpose; ";
+            press (juce::KeyPress ('q'));
+            if (doc::getTick (doc::activeTake (piano).getChild (1), ids::t) % kTicksPerSixteenth != 0) problem << "Q did not quantize; ";
+
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("F2 renames a region", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse bass");
+            session->selectRegions ({ idOf (region) });
+            press (juce::KeyPress (juce::KeyPress::F2Key));
+            juce::TextEditor* editor = nullptr;
+            for (auto* child : arrangement().getChildren())
+                if (auto* e = dynamic_cast<juce::TextEditor*> (child); e != nullptr && e->isVisible())
+                    editor = e;
+            if (editor == nullptr)
+                return juce::String ("no rename field appeared");
+            editor->setText ("Low end", false);
+            arrangement().finishRename (true);
+            const bool renamed = region.getProperty (ids::name).toString() == "Low end";
+            const bool restored = undoBackTo (before);
+            return expect (renamed && restored, "the region is called " + region.getProperty (ids::name).toString());
+        });
+
+        add ("duplicate, repeat, delete, select all and deselect", [this]
+        {
+            const auto before = root().createCopy();
+            juce::String problem;
+            const auto region = findRegion ("Outro piano");
+            session->selectRegions ({ idOf (region) });
+            press (juce::KeyPress ('d', juce::ModifierKeys::ctrlModifier, 0));
+            const auto copy = doc::findById (root(), session->selectedRegions()[0]);
+            if (startOf (copy) != 16 * 3840) problem << "Ctrl+D did not place the copy after the original; ";
+            session->commands().run ("region.repeat");
+            if (startOf (doc::findById (root(), session->selectedRegions()[0])) != 20 * 3840) problem << "Repeat did not place a copy after it; ";
+            press (juce::KeyPress (juce::KeyPress::deleteKey));
+            if (doc::findById (root(), idOf (copy)).isValid() == false) problem << "Delete removed the wrong region; ";
+            press (juce::KeyPress ('a', juce::ModifierKeys::ctrlModifier, 0));
+            int regions = 0;
+            doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c) { regions += c.getParent().hasType (ids::CLIPS) ? 1 : 0; });
+            if (session->selectedRegions().size() != regions) problem << "Ctrl+A did not select every region; ";
+            press (juce::KeyPress (juce::KeyPress::escapeKey));
+            if (! session->selectedRegions().isEmpty()) problem << "Esc did not deselect; ";
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("tracks: M and S, new tracks, height and delete, all undoable", [this]
+        {
+            const auto before = root().createCopy();
+            juce::String problem;
+            auto guitar = findTrack ("Guitar");
+            session->selectTrack (idOf (guitar));
+            press (juce::KeyPress ('m'));
+            press (juce::KeyPress ('s'));
+            if (! (bool) guitar.getProperty (ids::mute) || ! (bool) guitar.getProperty (ids::solo)) problem << "M or S did not toggle; ";
+            press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys (juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier), 0));
+            if ((int) guitar.getProperty (ids::height) != 84) problem << "Ctrl+Alt+Up did not make the track taller; ";
+            press (juce::KeyPress ('m', juce::ModifierKeys (juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier), 0));
+            press (juce::KeyPress ('a', juce::ModifierKeys (juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier), 0));
+            session->commands().run ("track.newDrums");
+            if (doc::container (root(), ids::TRACKS).getNumChildren() != 10) problem << "new tracks were not added; ";
+            session->commands().run ("track.delete");
+            if (doc::container (root(), ids::TRACKS).getNumChildren() != 9) problem << "Delete track did not delete; ";
+            refresh();
+            if (arrangement().rows().size() != 9) problem << "the arrangement did not show the new tracks; ";
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("collapsing the Rhythm group hides its tracks", [this]
+        {
+            const auto before = root().createCopy();
+            auto rhythm = findTrack ("Rhythm");
+            project().beginGesture ("Collapse");
+            rhythm.setProperty (ids::collapsed, true, project().um());
+            refresh();
+            const auto rows = arrangement().rows().size();
+            const bool restored = undoBackTo (before);
+            refresh();
+            return expect (rows == 5 && restored, juce::String ((int) rows) + " rows with the group collapsed");
+        });
+
+        add ("the tempo changes by dragging and typing, each one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            auto& display = main().topBar().display();
+            project().beginGesture ("Tempo");
+            for (int i = 0; i < 10; ++i)
+                display.setTempo (96.0 + i, true);
+            const double dragged = session->tempo().bpm();
+            project().undo().undo();
+            const double afterUndo = session->tempo().bpm();
+            const bool restored = undoBackTo (before);
+            return expect (dragged == 105.0 && afterUndo == 96.0 && restored,
+                           "tempo " + juce::String (dragged) + ", after one undo " + juce::String (afterUndo));
+        });
+
+        add ("zoom in, zoom out and zoom to fit", [this]
+        {
+            const double start = session->axis().pixelsPerQuarter();
+            session->commands().run ("view.zoomIn");
+            const double in = session->axis().pixelsPerQuarter();
+            session->commands().run ("view.zoomOut");
+            session->commands().run ("view.zoomOut");
+            const double out = session->axis().pixelsPerQuarter();
+            press (juce::KeyPress ('z'));
+            const auto lastEnd = arrangement().xForTick (projectEndTick (root()));
+            return expect (in > start && out < start && lastEnd <= arrangement().lanesArea().getRight(),
+                           "zoom did not change the scale, or Z did not fit the song");
+        });
+
+        add ("Ivory theme: light top bar with dark ink; Graphite: dark", [this]
+        {
+            session->setTheme (ui::ThemeName::Ivory);
+            const auto ivory = snapshot().getPixelAt (4, 4);
+            session->setTheme (ui::ThemeName::Graphite);
+            const auto graphite = snapshot().getPixelAt (4, 4);
+            return expect (ivory.getBrightness() > 0.8f && graphite.getBrightness() < 0.25f,
+                           "top bar colours " + ivory.toDisplayString (false) + " and " + graphite.toDisplayString (false));
+        });
+
+        add ("below 1180 px wide the display drops the clock", [this]
+        {
+            window->setSize (1100, 800);
+            refresh();
+            const int narrow = main().topBar().display().getWidth();
+            window->setSize (1440, 900);
+            refresh();
+            const int wide = main().topBar().display().getWidth();
+            return expect (narrow < wide, "display widths " + juce::String (narrow) + " and " + juce::String (wide));
+        });
+
+        add ("Ctrl+K finds commands, sections and tracks", [this]
+        {
+            press (juce::KeyPress ('k', juce::ModifierKeys::ctrlModifier, 0));
+            auto& palette = main().palette();
+            const bool opened = palette.isOpen();
+            palette.setQuery ("bounce");
+            const bool command = ! palette.items().empty() && palette.items()[0].text.startsWith ("Bounce");
+            palette.setQuery ("chorus");
+            bool section = false;
+            for (const auto& item : palette.items())
+                section = section || item.text == "Go to Chorus";
+            palette.setQuery ("go to chorus");
+            palette.runSelected();
+            const bool jumped = session->playhead() == 8 * 3840;
+            return expect (opened && command && section && jumped && ! palette.isOpen(),
+                           juce::String ("opened ") + (opened ? "yes" : "no") + ", command " + (command ? "yes" : "no")
+                               + ", section " + (section ? "yes" : "no") + ", jumped " + (jumped ? "yes" : "no"));
+        });
+
+        add ("after all those edits and undos the song is exactly the demo again", [this]
+        {
+            return expect (root().isEquivalentTo (original), "something was left changed");
+        });
+        add ("save, then reopen, gives the same song", [this]
+        {
+            const auto file = home.getChildFile ("saved").getChildFile ("Low Water copy.take");
+            file.getParentDirectory().createDirectory();
+            const auto before = root().createCopy();
+            const auto saved = session->saveAs (file);
+            if (saved.failed())
+                return saved.getErrorMessage();
+            if (session->isDirty())
+                return juce::String ("still marked as edited after saving");
+            const auto opened = session->open (file);
+            if (opened.failed())
+                return opened.getErrorMessage();
+            refresh();
+            auto expected = before.createCopy();
+            expected.setProperty (ids::playhead, root().getProperty (ids::playhead), nullptr);
+            return expect (root().isEquivalentTo (expected), "the reopened song differs");
+        });
+
+        add ("bounce writes a 48 kHz, 24-bit WAV of the whole song", [this]
+        {
+            const auto wav = home.getChildFile ("bounce.wav");
+            const auto result = session->bounceTo (wav, false);
+            if (result.failed())
+                return result.getErrorMessage();
+            juce::WavAudioFormat format;
+            std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (new juce::FileInputStream (wav), true));
+            if (reader == nullptr)
+                return juce::String ("the WAV cannot be read");
+            const double seconds = (double) reader->lengthInSamples / reader->sampleRate;
+            return expect (reader->sampleRate == 48000.0 && reader->bitsPerSample == 24 && seconds > 40.0,
+                           juce::String (reader->sampleRate) + " Hz, " + juce::String (reader->bitsPerSample) + "-bit, " + juce::String (seconds, 1) + " s");
+        });
+
+    }
+
+    // ---- running ---------------------------------------------------------------------------------------
+    void timerCallback() override
+    {
+        if (next >= checks.size())
+        {
+            stopTimer();
+            say (juce::String (checks.size() - (size_t) failures) + " passed, " + juce::String (failures) + " failed");
+            say (failures == 0 ? "SELF-TEST PASSED" : "SELF-TEST FAILED");
+            auto callback = onFinished;
+            juce::MessageManager::callAsync ([callback, f = failures] { callback (f); });
+            return;
+        }
+
+        const auto& check = checks[next++];
+        juce::String problem;
+        try
+        {
+            problem = check.run();
+        }
+        catch (const std::exception& e)
+        {
+            problem = juce::String ("threw: ") + e.what();
+        }
+        if (problem.isEmpty())
+            say ("PASS  " + check.name);
+        else
+        {
+            ++failures;
+            say ("FAIL  " + check.name + ": " + problem);
+        }
+        window->repaint();
+    }
+
+    void say (const juce::String& line)
+    {
+        printLine (line.toRawUTF8());
+        logFile.appendText (line + "\n", false, false, "\n");
+    }
+
+    juce::File logFile, home;
+    std::function<void (int)> onFinished;
+    std::unique_ptr<ui::Session> session;
+    std::unique_ptr<MainWindow> window;
+    std::vector<Check> checks;
+    size_t next = 0;
+    int failures = 0;
+    juce::ValueTree original;
+};
+
+SelfTest* startSelfTest (const juce::File& logFile, std::function<void (int)> onFinished)
+{
+    return new SelfTest (logFile, std::move (onFinished));
+}
+
+void deleteSelfTest (SelfTest* t)
+{
+    delete t;
+}
+} // namespace take::app

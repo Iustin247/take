@@ -1,0 +1,66 @@
+#pragma once
+
+#include "ui/Session.h"
+#include "ui/editors/ArrangementView.h"
+#include "ui/panes/Panes.h"
+#include "ui/panes/TopBar.h"
+
+namespace take::ui
+{
+// Everything inside the window: the top bar, the panes on the canvas, the status line, the corner
+// overlay, and the command palette above them.
+class MainComponent : public juce::Component, private Session::Listener
+{
+public:
+    explicit MainComponent (Session& session);
+    ~MainComponent() override;
+
+    static constexpr int minWidth = 1024;
+    static constexpr int minHeight = 640;
+
+    Session& getSession() noexcept { return session; }
+    TopBar& topBar() noexcept { return top; }
+    ArrangementView& arrangement() noexcept { return arrange; }
+    CommandPalette& palette() noexcept { return commandPalette; }
+    StatusBar& statusBar() noexcept { return status; }
+
+    // The panes that can be shown on their own (screenshot mode, View menu).
+    static juce::StringArray paneNames() { return { "arrangement" }; }
+    juce::Component* paneNamed (const juce::String& name);
+
+    // Asks before throwing away unsaved edits; calls `then` unless the user cancels.
+    void confirmDiscard (std::function<void()> then);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    void registerCommands();
+    void appearanceChanged() override;
+    void documentReplaced() override;
+
+    void chooseOpen();
+    void chooseSaveAs (std::function<void()> after);
+    void chooseBounce (bool cycleOnly);
+    void showDevices();
+    void showAbout();
+
+    juce::ValueTree addTrackOfKind (TrackKind kind);
+    juce::StringArray selection() const { return session.selectedRegions(); }
+    bool hasSelection() const { return ! session.selectedRegions().isEmpty(); }
+    void regionCommand (const juce::String& undoName, bool repeatable, const std::function<int (Project&, const juce::StringArray&)>& fn,
+                        const juce::String& commandId);
+
+    Session& session;
+    TakeLookAndFeel lookAndFeel;
+    TopBar top;
+    ArrangementView arrange;
+    StatusBar status;
+    CornerOverlay corners;
+    CommandPalette commandPalette;
+    juce::TooltipWindow tooltips { this, 600 };
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Component::SafePointer<juce::DialogWindow> devicesWindow;
+};
+} // namespace take::ui

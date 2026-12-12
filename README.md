@@ -2,8 +2,9 @@
 
 A desktop music studio for Windows: record, edit, arrange, mix and finish songs.
 
-**Status: early development.** Stages 1 and 2 of 9 are done: the project document, musical time, undo,
-saving and loading, the audio engine, synth, bounce to WAV and the demo song. There is no app window yet. See `docs/SPEC.md` for the full specification and build order.
+**Status: early development.** Stages 1 to 3 of 9 are done: the project document, musical time, undo,
+saving and loading, the audio engine, synth, bounce to WAV, the demo song, and the app window with the
+arrangement, top bar, commands and shortcuts. Editors, mixer and recording come next. See `docs/SPEC.md` for the full specification and build order.
 
 ## Building
 
@@ -22,7 +23,11 @@ This builds into `C:\tk\b`. The folder is short on purpose, because MSVC fails o
 Set `TAKE_BUILD_DIR` to use another short folder. Dependencies are pinned in `cmake/Deps.cmake`:
 JUCE 8.0.18-security and Catch2 v3.16.1.
 
+Then run `C:\tk\b\Take.exe`. Choose **Open the demo song** to hear Low Water, a short demo whose recordings TAKE makes itself.
+Press Space to play.
+
 ## Licence
 
 TAKE is built with [JUCE](https://juce.com), which is licensed under the GNU AGPLv3 or a commercial licence.
 TAKE uses JUCE under the AGPLv3, so TAKE is AGPLv3 too, and every binary ships with its full source code.
+The fonts are IBM Plex Sans and IBM Plex Mono, under the SIL Open Font License 1.1 (`resources/fonts/OFL.txt`).
