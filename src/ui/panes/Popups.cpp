@@ -1,4 +1,5 @@
 #include "ui/panes/Popups.h"
+#include "ai/Sanitize.h"
 #include "core/FxTable.h"
 #include "core/Patch.h"
 
@@ -62,7 +63,34 @@ FloatingPanel::FloatingPanel (Session& s, const juce::String& t, int width, int 
 
 FloatingPanel::~FloatingPanel()
 {
+    alive->store (false);
+    online.removeAllJobs (true, 70000);
     session.removeListener (this);
+}
+
+void FloatingPanel::askGeminiConsent (bool notes, std::function<void()> then)
+{
+    const auto settings = ai::gemini::load();
+    if (settings.key.isEmpty())
+    {
+        session.setStatus ("Gemini needs an API key: set GEMINI_API_KEY, or put it in ~/.take/online.json as \"apiKey\".");
+        return;
+    }
+    if (settings.consented)
+    {
+        then();
+        return;
+    }
+    auto* box = new juce::AlertWindow ("Send this to Google?", ai::gemini::whatIsSent (notes), juce::MessageBoxIconType::NoIcon, this);
+    box->addButton ("Send", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([then] (int choice)
+    {
+        if (choice != 1)
+            return;
+        ai::gemini::saveConsent();
+        then();
+    }), true);
 }
 
 void FloatingPanel::close()
@@ -251,6 +279,11 @@ void TwoTakesPopup::generate()
 {
     if (busy || currentPlan.parts.empty())
         return;
+    if (engineKey == "gemini" && ! ai::gemini::load().consented)
+    {
+        askGeminiConsent (true, [this] { generate(); });
+        return;
+    }
     replan();
     takes[0].reset();
     takes[1].reset();
@@ -289,6 +322,8 @@ void TwoTakesPopup::startNext()
             return;
         }
         take.number = number;
+        if (auto* g = dynamic_cast<ai::GeminiNotes*> (self.session.ai().notes (self.engineKey)))
+            self.session.setStatus ("Gemini: " + g->lastTokens() + ".");
         self.takes[(size_t) (number - 1)] = std::move (take);
         if (number == 1)
             self.show (1);   // the first take appears as soon as it is ready
@@ -452,14 +487,15 @@ SoundPopup::SoundPopup (Session& s)
     prompt.onReturnKey = [this] { describe (prompt.getText()); };
     addAndMakeVisible (prompt);
     withButton.setLabel ("With");
-    withButton.setValue ("Built in (not AI)");
-    withButton.buildMenu = []
+    withButton.buildMenu = [this]
     {
         juce::PopupMenu m;
-        m.addItem ("Built in (not AI)", true, true, [] {});
-        m.addItem ("Gemini (online): set it up in File > Online", false, false, [] {});
+        const bool key = ai::gemini::load().key.isNotEmpty();
+        m.addItem ("Built in (not AI)", true, ! useGemini, [this] { setGemini (false); });
+        m.addItem (key ? juce::String ("Gemini (online)") : juce::String ("Gemini (online): no key, set GEMINI_API_KEY"), key, useGemini, [this] { setGemini (true); });
         return m;
     };
+    setGemini (session.wordEngine() == "gemini" && ai::gemini::load().key.isNotEmpty());
     addAndMakeVisible (withButton);
     goButton.onClick = [this] { describe (prompt.getText()); };
     useButton.onClick = [this] { use(); };
@@ -469,12 +505,68 @@ SoundPopup::SoundPopup (Session& s)
     setSize (initialWidth, initialHeight);
 }
 
+void SoundPopup::setGemini (bool use)
+{
+    useGemini = use;
+    withButton.setValue (use ? "Gemini (online)" : "Built in (not AI)");
+    session.setWordEngine (use ? "gemini" : "builtin");
+}
+
 void SoundPopup::describe (const juce::String& words)
 {
     if (targetId.isEmpty())
     {
         ideas.message = "Select an instrument track first.";
         repaint();
+        return;
+    }
+    if (useGemini)
+    {
+        if (waiting)
+            return;
+        askGeminiConsent (false, [this, words]
+        {
+            waiting = true;
+            ideas.message = "Asking Gemini...";
+            repaint();
+            const auto settings = ai::gemini::load();
+            const auto start = before;
+            juce::Component::SafePointer<SoundPopup> safe (this);
+            auto token = alive;
+            online.addJob ([safe, token, settings, words, start]
+            {
+                auto transport = ai::makeHttpsTransport();
+                auto answer = ai::gemini::ask (*transport, settings, ai::gemini::soundPrompt (words, start), ai::gemini::soundSchema());
+                juce::MessageManager::callAsync ([safe, token, answer, start]
+                {
+                    if (! token->load() || safe == nullptr)
+                        return;
+                    auto& self = *safe;
+                    self.waiting = false;
+                    self.ideas = {};
+                    if (answer.ok)
+                    {
+                        juce::StringArray notes;
+                        const auto* list = answer.json.getProperty ("ideas", {}).getArray();
+                        if (list != nullptr && list->size() > 0)
+                        {
+                            self.ideas.idea1 = ai::sanitize::patch ((*list)[0], start, notes);
+                            self.ideas.idea2 = ai::sanitize::patch ((*list)[juce::jmin (1, list->size() - 1)], start, notes);
+                            self.ideas.changed = true;
+                            self.ideas.understood.add ("Gemini");
+                        }
+                        self.ideas.message = "Gemini: " + answer.tokens() + "." + (notes.isEmpty() ? juce::String() : " " + notes.joinIntoString (" "));
+                    }
+                    else
+                        self.ideas.message = answer.message;
+                    self.hasIdeas = self.ideas.changed;
+                    if (self.hasIdeas)
+                        self.choose (1);
+                    self.useButton.setEnabled (self.hasIdeas && self.chosen > 0);
+                    self.repaint();
+                });
+            });
+        });
         return;
     }
     ideas = ai::words::describe (words, before, (std::uint32_t) juce::Time::getMillisecondCounter());
@@ -561,22 +653,73 @@ PluginsPopup::PluginsPopup (Session& s)
     prompt.onReturnKey = [this] { suggest (prompt.getText()); };
     addAndMakeVisible (prompt);
     withButton.setLabel ("With");
-    withButton.setValue ("Built in (not AI)");
-    withButton.buildMenu = []
+    withButton.buildMenu = [this]
     {
         juce::PopupMenu m;
-        m.addItem ("Built in (not AI)", true, true, [] {});
-        m.addItem ("Gemini (online): set it up in File > Online", false, false, [] {});
+        const bool key = ai::gemini::load().key.isNotEmpty();
+        m.addItem ("Built in (not AI)", true, ! useGemini, [this] { setGemini (false); });
+        m.addItem (key ? juce::String ("Gemini (online), for words") : juce::String ("Gemini (online): no key, set GEMINI_API_KEY"), key, useGemini, [this] { setGemini (true); });
         return m;
     };
+    setGemini (session.wordEngine() == "gemini" && ai::gemini::load().key.isNotEmpty());
     addAndMakeVisible (withButton);
     goButton.onClick = [this] { suggest (prompt.getText()); };
     addAndMakeVisible (goButton);
     setSize (initialWidth, initialHeight);
 }
 
+void PluginsPopup::setGemini (bool use)
+{
+    useGemini = use;
+    withButton.setValue (use ? "Gemini (online)" : "Built in (not AI)");
+    session.setWordEngine (use ? "gemini" : "builtin");
+}
+
 void PluginsPopup::suggest (const juce::String& words)
 {
+    if (useGemini && words.trim().isNotEmpty())
+    {
+        const auto track = doc::findById (session.root(), session.selectedTrack());
+        if (! track.hasType (ids::TRACK) || waiting)
+            return;
+        askGeminiConsent (false, [this, words, trackId = idOf (track), trackName = track.getProperty (ids::name).toString()]
+        {
+            waiting = true;
+            message = "Asking Gemini...";
+            ideas.clear();
+            rebuildRows();
+            const auto settings = ai::gemini::load();
+            const double bpm = session.tempo().bpm();
+            juce::Component::SafePointer<PluginsPopup> safe (this);
+            auto token = alive;
+            online.addJob ([safe, token, settings, words, bpm, trackId, trackName]
+            {
+                auto transport = ai::makeHttpsTransport();
+                auto answer = ai::gemini::ask (*transport, settings, ai::gemini::rackPrompt (words, bpm), ai::gemini::rackSchema());
+                juce::MessageManager::callAsync ([safe, token, answer, trackId, trackName]
+                {
+                    if (! token->load() || safe == nullptr)
+                        return;
+                    auto& self = *safe;
+                    self.waiting = false;
+                    juce::StringArray notes;
+                    if (answer.ok)
+                    {
+                        auto rack = ai::sanitize::rack (answer.json, notes);
+                        if (rack.isValid())
+                            self.ideas.push_back ({ trackId, trackName, rack, rack.getProperty (ids::name).toString(),
+                                                    rack.getProperty (ids::why).toString() });
+                        self.message = "Gemini: " + answer.tokens() + "." + (rack.isValid() ? juce::String() : " Nothing usable came back.");
+                    }
+                    else
+                        self.message = answer.message;
+                    self.session.setStatus (self.message);
+                    self.rebuildRows();
+                });
+            });
+        });
+        return;
+    }
     ideas.clear();
     message.clear();
     if (words.trim().isEmpty())

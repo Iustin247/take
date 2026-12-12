@@ -5,6 +5,7 @@
 #include "engine/DemoSong.h"
 #include "core/SmartControls.h"
 #include "ai/Worker.h"
+#include "ai/Gemini.h"
 #include "engine/Dsp.h"
 #include "engine/Import.h"
 #include "engine/OfflineRenderer.h"
@@ -21,6 +22,7 @@ Session::Session (Options o)
 
     // The music model on this PC (its worker starts only when it is used).
     aiService.add (std::make_unique<ai::WorkerNotes> (ai::WorkerNotes::defaultConfig()));
+    aiService.add (std::make_unique<ai::GeminiNotes>());
 
     // MIDI keyboards: every input now, new ones as they appear.
     midi = options.openMidi ? std::make_unique<MidiDevices> (audioEngine)

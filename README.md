@@ -2,12 +2,14 @@
 
 A desktop music studio for Windows: record, edit, arrange, mix and finish songs.
 
-**Status: early development.** Stages 1 to 7 of 9 are done: the project document, musical time, undo,
+**Status: early development.** Stages 1 to 8 of 9 are done: the project document, musical time, undo,
 saving and loading, the audio engine, synth, bounce to WAV, the demo song, the app window with the
 arrangement, top bar, commands and shortcuts, the audio editor, piano roll, step sequencer, Inspector,
 Mixer and region menu, recording with takes and comping, workflows, snapshots, comments, auto-save,
 loudness and export deliverables, plugins and racks, automation, Smart Controls, the sound designer,
-the sampler, the live grid, the library and workspaces, MIDI keyboards and MIDI learn. Generating comes next. See `docs/SPEC.md` for the full specification and build order.
+the sampler, the live grid, the library and workspaces, MIDI keyboards and MIDI learn, and generating: two takes of a song or a part, describing a sound and plugin ideas, with
+built-in rules (not AI), the music model on this PC (after `tools/setup_model.ps1`, about 0.75 GB) or Gemini (your own
+API key). Polish and the package come next. See `docs/SPEC.md` for the full specification and build order.
 
 ## Building
 

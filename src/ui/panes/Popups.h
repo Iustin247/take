@@ -4,6 +4,7 @@
 #include "ai/PluginAdvisor.h"
 #include "ai/Service.h"
 #include "ai/Words.h"
+#include "ai/Gemini.h"
 #include "ui/Session.h"
 #include "ui/widgets/Widgets.h"
 
@@ -18,6 +19,9 @@ public:
 
     std::function<void()> onClose;
     void close();
+
+    // Before the first use of Gemini: what is sent, and that the key may be billed. Calls `then` on yes.
+    void askGeminiConsent (bool notes, std::function<void()> then);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -37,6 +41,8 @@ protected:
     juce::String title;
     IconButton closeButton { "Close", Icon::Close };
     juce::ComponentDragger dragger;
+    juce::ThreadPool online { 1 };
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
     // Sized by the derived class once it is built (resized() calls its layout()).
     int initialWidth, initialHeight;
 };
@@ -99,6 +105,7 @@ public:
     explicit SoundPopup (Session& session);
 
     void describe (const juce::String& words);
+    void setGemini (bool use);
     void choose (int which);   // 0 before, 1 or 2 an idea: plays it once
     bool use();
     const ai::words::Result& result() const noexcept { return ideas; }
@@ -114,7 +121,7 @@ private:
     juce::String targetId;
     Patch before;
     ai::words::Result ideas;
-    bool hasIdeas = false;
+    bool hasIdeas = false, useGemini = false, waiting = false;
     int chosen = 0;
     juce::TextEditor prompt;
     DropdownButton withButton { "With" };
@@ -141,6 +148,8 @@ private:
 
     std::vector<ai::advisor::Idea> ideas;
     juce::String message;
+    bool useGemini = false, waiting = false;
+    void setGemini (bool use);
     juce::TextEditor prompt;
     DropdownButton withButton { "With" };
     SoftButton goButton { "Suggest", true };

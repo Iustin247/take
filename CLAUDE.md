@@ -16,8 +16,8 @@ starting the next.
 | 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | done |
 | 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | done |
 | 7 | MIDI keyboards, MIDI learn | done |
-| 8 | Built-in rules, popups, worker, local model, Gemini | next |
-| 9 | Polish, docs, package | |
+| 8 | Built-in rules, popups, worker, local model, Gemini | done |
+| 9 | Polish, docs, package | next |
 
 After each stage, report what works, what was tested and what was not, then wait for the user's go-ahead.
 
@@ -33,6 +33,7 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
                  [--inspector] [--lower editor|mixer|takes|none] [--region "Verse piano"] [--query text] [--text 1.3]
                  [--comp] [--comment text] [--punch] [--sheet workflow:<id>|snapshots|loudness|deliverables|recover]
                  [--lower takes|smart|grid|sound] [--page 0-4] [--track name] [--plugins] [--automation] [--grid] [--library] [--keyboard]
+                 [--popup takes|sound|plugins] [--take]
 ```
 
 - Take.exe is a GUI app: run the self-test with `Start-Process -Wait` (or `start /wait`) to get its exit code. It prints
@@ -84,6 +85,11 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
   audio thread; producers share a spin lock), `core/MidiRules` (routing order, MIDI learn, capture). Live notes use the
   target track's own voices (`TrackProcessor::liveNoteOn`, uids with `liveBit`). Tests and the self-test set
   `Session::Options::openMidi = false` and never touch real devices.
+- `src/ai`: `Generate` (plan, built-in composer, apply/preview/keep), `Words`, `PluginAdvisor`, `Sanitize` (every model
+  answer), `Service` (engines by key: model, gemini, builtin), `Worker` (Python process + `WorkerNotes`), `Gemini`
+  (Interactions API via `HttpTransport`; tests use a fake one and `gemini::load (false)`). Popups in `ui/panes/Popups`.
+- Worker: `worker/take_worker` (copied next to Take.exe on build); `python -m pytest worker/tests` (pytest lives in
+  `C:\tk\pyvenv`). The music model is set up by `tools/setup_model.ps1` (0.75 GB): never run it without asking.
 - `src/core`: `FxTable` (the 12 effects, racks, `layoutOf` flattens inserts into engine slots), `Automation` (lanes),
   `SmartControls` (8 knobs; copies a shared sound first), `Sounds` (user sounds, Sound-page knobs, Randomize).
 - `src/engine`: `FxChain` (built on the message thread, handed over through `TrackProcessor::pendingChain`; values via
