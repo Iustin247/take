@@ -1,6 +1,8 @@
 #include "app/AppParts.h"
 #include "core/Paths.h"
+#include "core/Automation.h"
 #include "core/Comp.h"
+#include "core/FxTable.h"
 #include "core/History.h"
 
 namespace take::app
@@ -64,6 +66,7 @@ int runScreenshot (const juce::StringArray& args)
         if (lowerArg == "editor") session.setLowerPane (ui::LowerPane::Editor);
         else if (lowerArg == "mixer") session.setLowerPane (ui::LowerPane::Mixer);
         else if (lowerArg == "takes") session.setLowerPane (ui::LowerPane::Takes);
+        else if (lowerArg == "smart") session.setLowerPane (ui::LowerPane::Smart);
         else if (lowerArg == "none") session.setLowerPane (ui::LowerPane::None);
         if (const auto regionName = argAfter (args, "--region"); regionName.isNotEmpty())
         {
@@ -87,6 +90,25 @@ int runScreenshot (const juce::StringArray& args)
         }
         if (const auto commentText = argAfter (args, "--comment"); commentText.isNotEmpty())
             comments::add (session.project(), 4 * session.tempo().ticksPerBar(), commentText);
+        // Stage 6 extras: plugins on the selected track (or a named one), and an automation lane.
+        if (const auto trackName = argAfter (args, "--track"); trackName.isNotEmpty())
+            for (const auto& t : doc::container (session.root(), ids::TRACKS))
+                if (t.getProperty (ids::name).toString() == trackName)
+                    session.selectTrack (t.getProperty (ids::id).toString());
+        if (args.contains ("--plugins"))
+        {
+            auto track = doc::findById (session.root(), session.selectedTrack());
+            plugins::add (session.project(), track, Fx::Drive);
+            plugins::addRack (session.project(), track, plugins::factoryRacks()[2]);
+        }
+        if (args.contains ("--automation"))
+        {
+            auto track = doc::findById (session.root(), session.selectedTrack());
+            const Tick bar = session.tempo().ticksPerBar();
+            for (auto [b, v] : { std::pair { 4, -12.0 }, { 8, 0.0 }, { 12, 0.0 }, { 14, -30.0 } })
+                automation::addPoint (session.project(), track, "volume", b * bar, v);
+            automation::show (session.project(), track, "volume");
+        }
         if (args.contains ("--punch"))
         {
             const Tick bar = session.tempo().ticksPerBar();

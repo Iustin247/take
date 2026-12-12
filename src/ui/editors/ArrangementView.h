@@ -24,6 +24,7 @@ public:
     static constexpr int cycleBandHeight = 9;
     static constexpr int groupRowHeight = 40;
     static constexpr int scrollbarSize = 10;
+    static constexpr int autoLaneHeight = 56;
 
     struct Row
     {
@@ -31,6 +32,7 @@ public:
         int y = 0;          // in lane coordinates (before scrolling)
         int height = 72;
         bool member = false;
+        int lane = 0;       // height of the automation lane under the regions (0: hidden)
     };
 
     const std::vector<Row>& rows() const noexcept { return rowList; }
@@ -41,6 +43,9 @@ public:
     juce::Rectangle<int> sectionsArea() const;
     juce::Rectangle<int> regionBounds (const juce::String& regionId) const;
     juce::Rectangle<int> rowBounds (const juce::String& trackId) const;
+    // The automation lane strip under a track's regions (empty if hidden), and its name chip.
+    juce::Rectangle<int> autoLaneBounds (const juce::String& trackId) const;
+    juce::Rectangle<int> autoLaneNameBounds (const juce::String& trackId) const;
     int xForTick (Tick t) const;
     Tick tickAtX (int x) const;
 
@@ -79,7 +84,11 @@ public:
     void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
 
 private:
-    enum class Drag { None, Move, TrimStart, TrimEnd, Marquee, Scrub, CycleNew, CycleMove, CycleStart, CycleEnd };
+    enum class Drag { None, Move, TrimStart, TrimEnd, Marquee, Scrub, CycleNew, CycleMove, CycleStart, CycleEnd, AutoPoint };
+    void paintAutoLane (juce::Graphics&, const Row& row);
+    bool pressAutoLane (juce::Point<int> p, juce::ModifierKeys mods, int clicks);
+    double laneValueAtY (const juce::ValueTree& track, int y) const;
+    juce::ValueTree autoPoint;
 
     void rebuildRows();
     void rebuildHeaders();

@@ -4,6 +4,7 @@
 #include "core/Quantize.h"
 #include "core/RegionEdits.h"
 #include "engine/Recording.h"
+#include "ui/panes/PluginMenus.h"
 #include "ui/panes/Panes.h"
 
 namespace take::ui
@@ -369,6 +370,34 @@ void Inspector::rebuild()
         addKnob (propertyBinding (session, track, ids::compThresh, "Threshold", -60.0, 0.0, -18.0, formatDb));
         addKnob (propertyBinding (session, track, ids::delayMix, "Delay", 0.0, 1.0, 0.0, formatPercent));
         addKnob (propertyBinding (session, track, ids::delayFb, "Repeats", 0.0, 0.95, 0.35, formatPercent));
+
+        // ---- Plugins (spec section 9)
+        addSection ("Plugins");
+        int number = 0;
+        for (const auto& insertNode : track.getChildWithName (ids::INSERTS))
+        {
+            auto insert = insertNode;
+            ++number;
+            addDropdown (juce::String (number), [insert]
+            {
+                return plugins::nameOf (insert) + ((bool) insert.getProperty (ids::fxOn, true) ? juce::String() : juce::String (" (off)"));
+            }, [this, insert] { return pluginmenus::insertMenu (session, insert); });
+            for (int n = 0; n < plugins::numControls (insert); ++n)
+            {
+                const auto info = plugins::controlInfo (insert, n);
+                auto b = propertyBinding (session, insert, plugins::controlId (n), plugins::controlName (insert, n),
+                                          info.minValue, info.maxValue, info.defaultValue,
+                                          [info] (double v) { return formatFxValue (info, (float) v); }, info.logarithmic);
+                if (info.choice)
+                {
+                    auto set = b.set;
+                    b.set = [set] (double v) mutable { set (std::round (v)); };
+                }
+                addKnob (b);
+            }
+        }
+        if (number < kMaxInserts)
+            addDropdown ("Add plugin", [] { return juce::String(); }, [this, track] { return pluginmenus::addMenu (session, track); });
     }
 
     if (! region.isValid() && ! track.isValid())

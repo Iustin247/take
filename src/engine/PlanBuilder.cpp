@@ -218,6 +218,95 @@ namespace
     }
 } // namespace
 
+float AutoLanePlan::valueAt (std::int64_t sample) const noexcept
+{
+    if (points.empty())
+        return 0.0f;
+    if (sample <= points.front().first)
+        return points.front().second;
+    if (sample >= points.back().first)
+        return points.back().second;
+    auto it = std::upper_bound (points.begin(), points.end(), sample,
+                                [] (std::int64_t s, const std::pair<std::int64_t, float>& p) { return s < p.first; });
+    const auto& b = *it;
+    const auto& a = *(it - 1);
+    const double f = (double) (sample - a.first) / (double) std::max<std::int64_t> (1, b.first - a.first);
+    return a.second + (float) f * (b.second - a.second);
+}
+
+namespace
+{
+    // Automation lanes: "volume" (dB), "pan", "reverbSend", "echoSend", or "fx:<insert id>:<n>" (a plugin's
+    // parameter n in its own units, or a rack's macro n, 0..100).
+    void addLanes (const juce::ValueTree& track, const TempoMap& tempo, double sr, TrackPlan& tp)
+    {
+        const auto layout = layoutOf (track);
+        tp.macros = layout.macros;
+        for (const auto& s : layout.slots)
+            tp.slotFx.push_back (s.fx);
+
+        for (const auto& lane : track.getChildWithName (ids::AUTOMATION))
+        {
+            if (! lane.hasType (ids::LANE))
+                continue;
+            const auto param = lane.getProperty (ids::param).toString();
+            AutoLanePlan plan;
+            float lo = 0.0f, hi = 1.0f;
+            Fx fx = Fx::Drive;
+            if (param == "volume") { plan.target = AutoLanePlan::Target::Volume; lo = -60.0f; hi = 12.0f; }
+            else if (param == "pan") { plan.target = AutoLanePlan::Target::Pan; lo = -1.0f; }
+            else if (param == "reverbSend") plan.target = AutoLanePlan::Target::ReverbSend;
+            else if (param == "echoSend") plan.target = AutoLanePlan::Target::EchoSend;
+            else if (param.startsWith ("fx:"))
+            {
+                const auto insertId = param.fromFirstOccurrenceOf (":", false, false).upToFirstOccurrenceOf (":", false, false);
+                const int n = param.fromLastOccurrenceOf (":", false, false).getIntValue();
+                const auto it = std::find (layout.insertIds.begin(), layout.insertIds.end(), insertId);
+                if (it == layout.insertIds.end() || n < 0 || n > 2)
+                    continue;
+                const int insert = (int) (it - layout.insertIds.begin());
+                if (layout.isRack[(size_t) insert])
+                {
+                    plan.target = AutoLanePlan::Target::Macro;
+                    plan.insert = insert;
+                    plan.macro = n;
+                    hi = 100.0f;
+                }
+                else
+                {
+                    int slot = -1;
+                    for (size_t s = 0; s < layout.slots.size() && slot < 0; ++s)
+                        if (layout.slots[s].insert == insert)
+                            slot = (int) s;
+                    if (slot < 0 || n >= fxInfo (layout.slots[(size_t) slot].fx).numParams)
+                        continue;
+                    plan.target = AutoLanePlan::Target::FxParam;
+                    plan.slot = slot;
+                    plan.param = n;
+                    fx = layout.slots[(size_t) slot].fx;
+                }
+            }
+            else
+                continue;
+
+            for (const auto& point : lane)
+            {
+                if (! point.hasType (ids::POINT) || plan.points.size() >= 10000)
+                    continue;
+                const double v = point.getProperty (ids::v, 0.0);
+                if (! std::isfinite (v))
+                    continue;
+                float value = plan.target == AutoLanePlan::Target::FxParam ? clampFxParam (fx, plan.param, (float) v)
+                                                                           : juce::jlimit (lo, hi, (float) v);
+                plan.points.push_back ({ tempo.ticksToSamples (std::max<Tick> (0, doc::getTick (point, ids::t)), sr), value });
+            }
+            std::stable_sort (plan.points.begin(), plan.points.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+            if (! plan.points.empty())
+                tp.lanes.push_back (std::move (plan));
+        }
+    }
+} // namespace
+
 PatchParams soundForPatchId (const juce::ValueTree& project, const juce::String& patchId, const juce::String& fallbackFactory)
 {
     if (patchId.isNotEmpty())
@@ -337,6 +426,8 @@ std::unique_ptr<RenderPlan> buildPlan (const juce::ValueTree& project, const Ass
             tp.params[0] = soundForTrack (project, track);
             tp.rowPitch[0] = 60;
         }
+
+        addLanes (track, tempo, sr, tp);
 
         // Regions
         for (const auto& clip : track.getChildWithName (ids::CLIPS))

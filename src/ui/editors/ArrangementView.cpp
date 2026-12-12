@@ -1,4 +1,5 @@
 #include "ui/editors/ArrangementView.h"
+#include "core/Automation.h"
 #include "core/Fades.h"
 #include "core/Hash.h"
 #include "core/Pattern.h"
@@ -276,7 +277,22 @@ juce::Rectangle<int> ArrangementView::regionBounds (const juce::String& regionId
     if (row.isEmpty())
         return {};
     const int x1 = xForTick (startOf (clip)), x2 = xForTick (endOf (clip));
-    return { x1, row.getY() + 2, juce::jmax (2, x2 - x1), row.getHeight() - 5 };
+    const int lane = autoLaneBounds (idOf (doc::trackOf (clip))).getHeight();
+    return { x1, row.getY() + 2, juce::jmax (2, x2 - x1), row.getHeight() - 5 - lane };
+}
+
+juce::Rectangle<int> ArrangementView::autoLaneBounds (const juce::String& trackId) const
+{
+    for (const auto& row : rowList)
+        if (idOf (row.track) == trackId && row.lane > 0)
+            return rowBounds (trackId).removeFromBottom (row.lane).withTrimmedBottom (1);
+    return {};
+}
+
+juce::Rectangle<int> ArrangementView::autoLaneNameBounds (const juce::String& trackId) const
+{
+    const auto lane = autoLaneBounds (trackId);
+    return lane.isEmpty() ? lane : juce::Rectangle<int> (lane.getX() + 6, lane.getY() + 5, 150, 20);
 }
 
 const ArrangementView::Row* ArrangementView::rowAt (int y) const
@@ -348,6 +364,8 @@ void ArrangementView::rebuildRows()
         row.member = group.isNotEmpty();
         row.height = doc::kindOf (track) == TrackKind::Group ? groupRowHeight
                                                               : juce::jlimit (40, 240, (int) track.getProperty (ids::height, 72));
+        row.lane = (bool) track.getProperty (ids::showAuto, false) ? autoLaneHeight : 0;
+        row.height += row.lane;
         rowList.push_back (row);
         y += row.height;
     }
@@ -719,6 +737,11 @@ void ArrangementView::paintLanes (juce::Graphics& g)
         }
     }
 
+    // Automation lanes
+    for (const auto& row : rowList)
+        if (row.lane > 0)
+            paintAutoLane (g, row);
+
     // Recording: red over the armed audio tracks, from where recording started to the playhead.
     if (session.isRecording())
     {
@@ -979,6 +1002,127 @@ juce::String ArrangementView::getTooltip()
     return {};
 }
 
+// ---- automation lanes -------------------------------------------------------------------------------------
+
+double ArrangementView::laneValueAtY (const juce::ValueTree& track, int y) const
+{
+    const auto lane = autoLaneBounds (idOf (track)).reduced (0, 6);
+    const auto target = automation::targetFor (track, track.getProperty (ids::autoParam, "volume").toString());
+    const float normal = 1.0f - (float) (y - lane.getY()) / (float) juce::jmax (1, lane.getHeight());
+    return fxFromNormal (target.range, normal);
+}
+
+void ArrangementView::paintAutoLane (juce::Graphics& g, const Row& row)
+{
+    const auto& c = Theme::get().c();
+    const auto id = idOf (row.track);
+    const auto area = autoLaneBounds (id);
+    const auto param = row.track.getProperty (ids::autoParam, "volume").toString();
+    const auto target = automation::targetFor (row.track, param);
+    g.setColour (c.canvas.withAlpha (0.35f));
+    g.fillRect (area);
+
+    const auto inner = area.reduced (0, 6);
+    auto yFor = [&] (double v) { return (float) inner.getBottom() - fxToNormal (target.range, (float) v) * (float) inner.getHeight(); };
+    const auto lane = automation::lane (row.track, param);
+    const auto colour = Theme::get().trackColour (row.track);
+    if (! lane.isValid() || lane.getNumChildren() == 0)
+    {
+        // No points yet: the setting, dashed.
+        const float y = yFor (automation::currentValue (row.track, param));
+        const float dashes[] = { 4.0f, 4.0f };
+        g.setColour (colour.withAlpha (0.5f));
+        g.drawDashedLine (juce::Line<float> ((float) area.getX(), y, (float) area.getRight(), y), dashes, 2, 1.2f);
+    }
+    else
+    {
+        juce::Path path;
+        const auto first = lane.getChild (0);
+        path.startNewSubPath ((float) area.getX(), yFor (first.getProperty (ids::v)));
+        for (const auto& p : lane)
+            path.lineTo ((float) xForTick (doc::getTick (p, ids::t)), yFor (p.getProperty (ids::v)));
+        path.lineTo ((float) area.getRight(), yFor (lane.getChild (lane.getNumChildren() - 1).getProperty (ids::v)));
+        g.setColour (colour);
+        g.strokePath (path, juce::PathStrokeType (1.6f));
+        for (const auto& p : lane)
+        {
+            const float x = (float) xForTick (doc::getTick (p, ids::t)), y = yFor (p.getProperty (ids::v));
+            g.setColour (p == autoPoint ? c.selection : colour);
+            g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+        }
+    }
+
+    // The lane's name: click to choose what it shows.
+    auto chip = autoLaneNameBounds (id);
+    g.setColour (c.raised.withAlpha (0.92f));
+    g.fillRoundedRectangle (chip.toFloat(), 5.0f);
+    g.setColour (c.text);
+    g.setFont (Theme::get().label());
+    g.drawFittedText (target.name.isNotEmpty() ? target.name : juce::String ("Volume"), chip.reduced (7, 0).withTrimmedRight (14),
+                      juce::Justification::centredLeft, 1, 0.85f);
+    drawIcon (g, Icon::ChevronDown, chip.removeFromRight (18).toFloat().withSizeKeepingCentre (14.0f, 14.0f), c.dim, 1.5f);
+}
+
+bool ArrangementView::pressAutoLane (juce::Point<int> p, juce::ModifierKeys mods, int clicks)
+{
+    for (const auto& row : rowList)
+    {
+        if (row.lane == 0 || ! autoLaneBounds (idOf (row.track)).contains (p))
+            continue;
+        auto track = row.track;
+        auto& project = session.project();
+        session.selectTrack (idOf (track));
+
+        if (autoLaneNameBounds (idOf (track)).contains (p))
+        {
+            juce::PopupMenu m;
+            const auto shown = track.getProperty (ids::autoParam, "volume").toString();
+            for (const auto& t : automation::targets (track))
+            {
+                const bool has = automation::lane (track, t.param).isValid();
+                m.addItem (t.name + (has ? "  (automated)" : ""), true, t.param == shown, [this, track, param = t.param] () mutable
+                {
+                    session.project().beginGesture ("Show automation");
+                    automation::show (session.project(), track, param);
+                });
+            }
+            m.addSeparator();
+            m.addItem ("Hide the lane", [this, track] () mutable
+            {
+                session.project().beginGesture ("Hide automation");
+                track.setProperty (ids::showAuto, false, session.project().um());
+            });
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (autoLaneNameBounds (idOf (track)))));
+            return true;
+        }
+
+        const auto param = track.getProperty (ids::autoParam, "volume").toString();
+        juce::ValueTree near;
+        for (const auto& point : automation::lane (track, param))
+        {
+            const auto inner = autoLaneBounds (idOf (track)).reduced (0, 6);
+            const auto target = automation::targetFor (track, param);
+            const float y = (float) inner.getBottom() - fxToNormal (target.range, (float) (double) point.getProperty (ids::v)) * (float) inner.getHeight();
+            if (juce::Point<float> ((float) xForTick (doc::getTick (point, ids::t)), y).getDistanceFrom (p.toFloat()) <= 7.0f)
+                near = point;
+        }
+
+        project.beginGesture ("Automation");
+        if (near.isValid() && (clicks >= 2 || mods.isAltDown() || mods.isPopupMenu()))
+        {
+            automation::removePoint (project, near);
+            return true;
+        }
+        autoPoint = near.isValid() ? near
+                                   : automation::addPoint (project, track, param, session.snapped (std::max<Tick> (0, tickAtX (p.x))),
+                                                           laneValueAtY (track, p.y));
+        drag = Drag::AutoPoint;
+        repaint();
+        return true;
+    }
+    return false;
+}
+
 // ---- gestures ------------------------------------------------------------------------------------------
 
 void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int clicks)
@@ -1045,6 +1189,9 @@ void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int 
     }
 
     if (! lanesArea().contains (p))
+        return;
+
+    if (pressAutoLane (p, mods, clicks))
         return;
 
     // The takes badge opens the take folder.
@@ -1174,6 +1321,14 @@ void ArrangementView::dragTo (juce::Point<int> p, juce::ModifierKeys mods)
 
     switch (drag)
     {
+        case Drag::AutoPoint:
+        {
+            if (autoPoint.isValid())
+                automation::movePoint (project, autoPoint, session.snapped (std::max<Tick> (0, tickAtX (p.x))),
+                                       laneValueAtY (doc::trackOf (autoPoint), p.y));
+            repaint();
+            return;
+        }
         case Drag::Move:
         {
             const Tick wanted = session.snapped (anchorOriginalStart + rawDelta) - anchorOriginalStart;
@@ -1267,6 +1422,7 @@ void ArrangementView::release (juce::Point<int> p, juce::ModifierKeys mods)
     }
     if (drag == Drag::CycleNew && ! dragged)
         session.toggleCycle();
+    autoPoint = {};
     drag = Drag::None;
     marquee = {};
     repaint();

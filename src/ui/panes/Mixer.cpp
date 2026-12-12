@@ -1,4 +1,5 @@
 #include "ui/panes/Mixer.h"
+#include "ui/panes/PluginMenus.h"
 
 namespace take::ui
 {
@@ -122,6 +123,8 @@ public:
             list.add ("Comp");
         if ((double) track.getProperty (ids::delayMix, 0.0) > 0.0)
             list.add ("Delay");
+        for (const auto& insert : track.getChildWithName (ids::INSERTS))
+            list.add (plugins::nameOf (insert).upToFirstOccurrenceOf (" ", false, false) + ((bool) insert.getProperty (ids::fxOn, true) ? "" : "*"));
         return list;
     }
 
@@ -148,7 +151,7 @@ public:
         g.setFont (Theme::get().mono (10.0f));
         const auto list = effects();
         g.setColour (list.isEmpty() ? c.dim.withAlpha (0.6f) : c.text.withAlpha (0.85f));
-        g.drawFittedText (list.isEmpty() ? juce::String (kind == Kind::Track ? "no effects" : "") : list.joinIntoString (" "),
+        g.drawFittedText (list.isEmpty() ? juce::String (kind == Kind::Track ? "+ plugin" : "") : list.joinIntoString (" "),
                           effectsArea, juce::Justification::centred, 1, 0.8f);
 
         // The level as a number under the fader
@@ -190,10 +193,22 @@ public:
         meter.setBounds (pair.removeFromLeft (meterW));
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent& e) override
     {
-        if (kind == Kind::Track)
-            session.selectTrack (track.getProperty (ids::id).toString());
+        if (kind != Kind::Track)
+            return;
+        session.selectTrack (track.getProperty (ids::id).toString());
+        // The inserts line opens the plugins.
+        if (effectsArea.contains (e.getPosition()))
+        {
+            juce::PopupMenu m;
+            for (const auto& insert : track.getChildWithName (ids::INSERTS))
+                m.addSubMenu (plugins::nameOf (insert), pluginmenus::insertMenu (session, insert));
+            if (m.getNumItems() > 0)
+                m.addSeparator();
+            m.addSubMenu ("Add plugin", pluginmenus::addMenu (session, track));
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (effectsArea)));
+        }
     }
 
     Session& session;

@@ -87,6 +87,7 @@ void Engine::syncSettings (const juce::ValueTree& project)
         s.delayFb.store (juce::jlimit (0.0f, 0.95f, (float) (double) track.getProperty (ids::delayFb, 0.35)));
         s.reverbSend.store (juce::jlimit (0.0f, 1.0f, (float) (double) track.getProperty (ids::reverbSend, 0.0)));
         s.echoSend.store (juce::jlimit (0.0f, 1.0f, (float) (double) track.getProperty (ids::echoSend, 0.0)));
+        processor->syncPlugins (layoutOf (track));
     }
 
     reverbReturn.store (dsp::dbToGain ((float) (double) project.getProperty (ids::reverbReturnDb, 0.0)));
@@ -96,6 +97,8 @@ void Engine::syncSettings (const juce::ValueTree& project)
 
 void Engine::collectGarbage()
 {
+    registry.collectGarbage();
+
     // A plan may go once it is neither the newest nor in use (nor about to be) by the audio thread.
     auto* newest = nextPlan.load();
     auto* inUse = inUsePlan.load();
@@ -247,6 +250,7 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
     for (const auto& tp : current->tracks)
         tp.processor->beginBlock (n);
 
+    const std::int64_t blockStart = pos;   // automation is read here
     int done = 0;
 
     // Count-in: clicks, the transport stays where it is.
@@ -310,7 +314,7 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
             out.left = group->left();
             out.right = group->right();
         }
-        tp.processor->finish (n, delaySamples, out);
+        tp.processor->finish (tp, blockStart, n, delaySamples, out);
     }
 
     reverb.process (reverbBus.getWritePointer (0), reverbBus.getWritePointer (1), n);

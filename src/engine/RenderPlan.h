@@ -2,6 +2,7 @@
 
 #include "core/Doc.h"
 #include "core/Fades.h"
+#include "core/FxTable.h"
 #include "core/MusicalTime.h"
 #include "core/Patch.h"
 
@@ -43,6 +44,18 @@ struct AudioRegionPlan
     double lengthSeconds = 0.0;
 };
 
+// An automation lane (spec section 7), in song samples. Values are in the parameter's own units.
+struct AutoLanePlan
+{
+    enum class Target { Volume, Pan, ReverbSend, EchoSend, FxParam, Macro };
+    Target target = Target::Volume;
+    int slot = 0, param = 0;      // FxParam
+    int insert = 0, macro = 0;    // Macro (moves come from TrackPlan::macros)
+    std::vector<std::pair<std::int64_t, float>> points;   // sorted by time
+
+    float valueAt (std::int64_t sample) const noexcept;
+};
+
 struct TrackPlan
 {
     juce::String id;                              // message thread only
@@ -55,6 +68,10 @@ struct TrackPlan
     std::int64_t longestNote = 0;
 
     std::vector<AudioRegionPlan> audio;           // sorted by start
+
+    std::vector<AutoLanePlan> lanes;
+    std::vector<std::array<std::vector<MacroMove>, kMaxMacros>> macros;   // per insert, from the plugin layout
+    std::vector<Fx> slotFx;                       // the effect of each plugin slot
 
     int numRows = 1;
     std::array<PatchParams, kMaxRows> params {};

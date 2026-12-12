@@ -848,6 +848,17 @@ void MainComponent::registerCommands()
         add ("workflows.region." + id, w.name + "...", "Workflows", {},
              [this, id] { showSheet (std::make_unique<WorkflowSheet> (session, id)); }, {}, {}, true);
     }
+    add ("view.panes.smart", "Smart Controls", "View", { key ('B') }, [&s]
+    {
+        s.setLowerPane (s.lowerPane() == LowerPane::Smart ? LowerPane::None : LowerPane::Smart);
+    }, {}, [&s] { return s.lowerPane() == LowerPane::Smart; });
+    add ("track.state.automation", "Show automation", "Track", { key ('V') }, [this]
+    {
+        auto t = doc::findById (session.root(), session.selectedTrack());
+        session.project().beginGesture ("Automation lane");
+        t.setProperty (ids::showAuto, ! (bool) t.getProperty (ids::showAuto, false), session.project().um());
+    }, [this] { return doc::findById (session.root(), session.selectedTrack()).isValid(); },
+       [this] { return (bool) doc::findById (session.root(), session.selectedTrack()).getProperty (ids::showAuto, false); });
     add ("view.panes.takes", "Take folder", "View", { key ('T') }, [&s]
     {
         s.setLowerPane (s.lowerPane() == LowerPane::Takes ? LowerPane::None : LowerPane::Takes);

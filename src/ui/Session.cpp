@@ -192,6 +192,13 @@ void Session::valueTreePropertyChanged (juce::ValueTree& node, const juce::Ident
                                                  &ids::eqHigh, &ids::compOn, &ids::compThresh, &ids::delayMix, &ids::delayFb,
                                                  &ids::reverbSend, &ids::echoSend, &ids::reverbReturnDb, &ids::echoReturnDb,
                                                  &ids::mainGainDb, &ids::height, &ids::collapsed, &ids::showAuto };
+    // Plugin values reach the engine the same way; a different effect needs a new plan (its lanes may move).
+    if ((node.hasType (ids::INSERT) || node.hasType (ids::DEVICE) || node.hasType (ids::MACRO) || node.hasType (ids::MOVE))
+        && property != ids::fx)
+    {
+        edited();
+        return;
+    }
     bool settingsOnly = node.hasType (ids::TRACK) || node.hasType (ids::PROJECT);
     if (settingsOnly)
     {
@@ -326,6 +333,9 @@ juce::String Session::lowerPaneName (LowerPane pane)
         case LowerPane::Editor: return "Editor";
         case LowerPane::Mixer: return "Mixer";
         case LowerPane::Takes: return "Takes";
+        case LowerPane::Smart: return "Smart Controls";
+        case LowerPane::Grid: return "Live grid";
+        case LowerPane::Sound: return "Sound designer";
         case LowerPane::None: break;
     }
     return {};

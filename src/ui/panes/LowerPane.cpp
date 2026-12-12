@@ -1,5 +1,6 @@
 #include "ui/panes/LowerPane.h"
 #include "ui/editors/TakeFolder.h"
+#include "ui/panes/SmartControls.h"
 
 namespace take::ui
 {
@@ -12,7 +13,7 @@ LowerPaneView::LowerPaneView (Session& s)
     title.buildMenu = [this]
     {
         juce::PopupMenu m;
-        for (auto pane : { LowerPane::Editor, LowerPane::Takes, LowerPane::Mixer })
+        for (auto pane : { LowerPane::Editor, LowerPane::Takes, LowerPane::Mixer, LowerPane::Smart })
             m.addItem (Session::lowerPaneName (pane), true, session.lowerPane() == pane, [this, pane] { session.setLowerPane (pane); });
         return m;
     };
@@ -36,6 +37,8 @@ void LowerPaneView::refresh()
 
     if (pane == LowerPane::Mixer)
         key = "mixer";
+    else if (pane == LowerPane::Smart)
+        key = "smart";
     else if (pane == LowerPane::Takes)
     {
         const auto& sel = session.selectedRegions();
@@ -84,6 +87,8 @@ void LowerPaneView::refresh()
     const auto regionId = key.fromFirstOccurrenceOf (":", false, false);
     if (key == "mixer")
         body = std::make_unique<Mixer> (session);
+    else if (key == "smart")
+        body = std::make_unique<SmartControlsView> (session);
     else if (key.startsWith ("audio:"))
         body = std::make_unique<AudioEditor> (session, regionId);
     else if (key.startsWith ("notes:"))

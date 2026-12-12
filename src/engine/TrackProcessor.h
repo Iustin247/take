@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Effects.h"
+#include "engine/FxChain.h"
 #include "engine/RenderPlan.h"
 #include "engine/Synth.h"
 
@@ -33,9 +34,17 @@ public:
 
     TrackSettings settings;
 
+    ~TrackProcessor();
+
     // ---- message thread
     // Makes the tempo delay's memory the first time the delay is turned up.
     void ensureDelayMemory();
+
+    // The track's plugins: a new chain when the effects change, else new parameter values.
+    void syncPlugins (const FxLayout& layout);
+    // Frees chains the audio thread has let go of.
+    void collectGarbage();
+    int numPluginSlots() const noexcept { return latestChain != nullptr ? latestChain->size() : 0; }
 
     // ---- audio thread
     void beginBlock (int numSamples) noexcept;
@@ -67,8 +76,9 @@ public:
         float* echoRight;
     };
 
-    // Runs EQ, compressor, delay, level and pan over the block and adds the result to the outputs.
-    void finish (int numSamples, int delaySamples, const Outputs& out) noexcept;
+    // Runs EQ, compressor, delay, plugins, automation, level and pan over the block and adds the result to
+    // the outputs. songPosition: where the block starts, for automation.
+    void finish (const TrackPlan& plan, std::int64_t songPosition, int numSamples, int delaySamples, const Outputs& out) noexcept;
 
     float* left() noexcept { return buffer.getWritePointer (0); }
     float* right() noexcept { return buffer.getWritePointer (1); }
@@ -106,6 +116,15 @@ private:
     std::unique_ptr<DelayMemory> delayStorage;        // owned on the message thread
     std::atomic<DelayMemory*> delayMemory { nullptr };
 
+    // Plugins: the message thread hands over a chain through `pendingChain`; the audio thread puts the one
+    // it stops using into `retired`, and the message thread frees it.
+    std::atomic<FxChain*> pendingChain { nullptr };
+    FxChain* activeChain = nullptr;                     // audio thread
+    FxChain* latestChain = nullptr;                     // message thread: the newest one made
+    juce::AbstractFifo retiredFifo { 16 };
+    std::array<FxChain*, 16> retired {};
+    std::array<float, kMaxFxSlots * 3> overrides {};
+
     dsp::Smoothed gainSmooth, panSmooth, reverbSmooth, echoSmooth;
     float panUsed = 2.0f, panL = 1.0f, panR = 1.0f;
     bool smoothersStarted = false;
@@ -119,6 +138,7 @@ public:
     std::shared_ptr<TrackProcessor> get (const juce::String& trackId);       // makes one if needed
     std::shared_ptr<TrackProcessor> find (const juce::String& trackId) const;
     void retainOnly (const juce::StringArray& trackIds);
+    void collectGarbage();
 
 private:
     std::map<juce::String, std::shared_ptr<TrackProcessor>> processors;

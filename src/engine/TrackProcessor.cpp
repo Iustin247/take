@@ -74,8 +74,50 @@ void TrackProcessor::ensureDelayMemory()
     }
 }
 
+TrackProcessor::~TrackProcessor()
+{
+    delete pendingChain.exchange (nullptr);
+    collectGarbage();
+    delete activeChain;
+}
+
+void TrackProcessor::syncPlugins (const FxLayout& layout)
+{
+    if (latestChain != nullptr && latestChain->key() == layout.structureKey())
+    {
+        latestChain->setParams (layout);
+        return;
+    }
+    if (latestChain == nullptr && layout.slots.empty())
+        return;
+    auto* chain = new FxChain (layout, sr);
+    latestChain = chain;
+    delete pendingChain.exchange (chain);   // a chain the audio thread never took can go at once
+}
+
+void TrackProcessor::collectGarbage()
+{
+    const auto scope = retiredFifo.read (retiredFifo.getNumReady());
+    for (int i = 0; i < scope.blockSize1; ++i)
+        delete retired[(size_t) (scope.startIndex1 + i)];
+    for (int i = 0; i < scope.blockSize2; ++i)
+        delete retired[(size_t) (scope.startIndex2 + i)];
+}
+
 void TrackProcessor::beginBlock (int numSamples) noexcept
 {
+    // A new plugin chain, if one is waiting and the old one can be handed back.
+    if (retiredFifo.getFreeSpace() > 0)
+        if (auto* next = pendingChain.exchange (nullptr))
+        {
+            if (activeChain != nullptr)
+            {
+                const auto scope = retiredFifo.write (1);
+                retired[(size_t) (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)] = activeChain;
+            }
+            activeChain = next;
+        }
+
     buffer.clear (0, numSamples);
 }
 
@@ -257,7 +299,7 @@ void TrackProcessor::renderAudio (const TrackPlan& plan, std::int64_t position, 
     }
 }
 
-void TrackProcessor::finish (int n, int delaySamples, const Outputs& out) noexcept
+void TrackProcessor::finish (const TrackPlan& plan, std::int64_t songPosition, int n, int delaySamples, const Outputs& out) noexcept
 {
     float* l = buffer.getWritePointer (0);
     float* r = buffer.getWritePointer (1);
@@ -272,10 +314,42 @@ void TrackProcessor::finish (int n, int delaySamples, const Outputs& out) noexce
     if (auto* memory = delayMemory.load(); memory != nullptr && mix > 0.0f)
         delay.process (*memory, l, r, n, delaySamples, mix, settings.delayFb.load());
 
-    const float gainTarget = settings.audible.load() ? dsp::dbToGain (juce::jlimit (-120.0f, 12.0f, settings.gainDb.load())) : 0.0f;
-    const float panTarget = settings.pan.load();
-    const float revTarget = juce::jlimit (0.0f, 1.0f, settings.reverbSend.load());
-    const float echoTarget = juce::jlimit (0.0f, 1.0f, settings.echoSend.load());
+    // Automation: a lane with points overrides its setting (read at the start of the block).
+    float gainDb = settings.gainDb.load(), panValue = settings.pan.load();
+    float revValue = settings.reverbSend.load(), echoValue = settings.echoSend.load();
+    std::fill (overrides.begin(), overrides.end(), std::numeric_limits<float>::quiet_NaN());
+    for (const auto& lane : plan.lanes)
+    {
+        if (lane.points.empty())
+            continue;
+        const float v = lane.valueAt (songPosition);
+        switch (lane.target)
+        {
+            case AutoLanePlan::Target::Volume: gainDb = v; break;
+            case AutoLanePlan::Target::Pan: panValue = v; break;
+            case AutoLanePlan::Target::ReverbSend: revValue = v; break;
+            case AutoLanePlan::Target::EchoSend: echoValue = v; break;
+            case AutoLanePlan::Target::FxParam:
+                if (lane.slot < kMaxFxSlots)
+                    overrides[(size_t) (lane.slot * 3 + lane.param)] = v;
+                break;
+            case AutoLanePlan::Target::Macro:
+                // A macro drives everything it moves.
+                if (lane.insert < (int) plan.macros.size())
+                    for (const auto& mv : plan.macros[(size_t) lane.insert][(size_t) lane.macro])
+                        if (mv.slot < (int) plan.slotFx.size())
+                            overrides[(size_t) (mv.slot * 3 + mv.param)] = macroValue (fxInfo (plan.slotFx[(size_t) mv.slot]).params[(size_t) mv.param], mv.from, mv.to, v);
+                break;
+        }
+    }
+
+    if (activeChain != nullptr)
+        activeChain->process (l, r, n, overrides.data());
+
+    const float gainTarget = settings.audible.load() ? dsp::dbToGain (juce::jlimit (-120.0f, 12.0f, gainDb)) : 0.0f;
+    const float panTarget = juce::jlimit (-1.0f, 1.0f, panValue);
+    const float revTarget = juce::jlimit (0.0f, 1.0f, revValue);
+    const float echoTarget = juce::jlimit (0.0f, 1.0f, echoValue);
 
     if (! smoothersStarted)
     {
@@ -346,6 +420,12 @@ std::shared_ptr<TrackProcessor> ProcessorRegistry::find (const juce::String& tra
 {
     const auto it = processors.find (trackId);
     return it != processors.end() ? it->second : nullptr;
+}
+
+void ProcessorRegistry::collectGarbage()
+{
+    for (auto& [id, p] : processors)
+        p->collectGarbage();
 }
 
 void ProcessorRegistry::retainOnly (const juce::StringArray& trackIds)

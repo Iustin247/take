@@ -89,6 +89,8 @@ void ValueControl::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         juce::PopupMenu m;
+        if (bind.extraMenu)
+            bind.extraMenu (m);
         m.addItem ("Reset to " + bind.text (bind.defaultValue), [this] { reset(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         return;

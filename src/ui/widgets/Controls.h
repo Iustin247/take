@@ -19,6 +19,7 @@ struct Binding
     std::function<double()> get;
     std::function<void (double)> set;          // writes the document through the undo manager
     std::function<juce::String (double)> format;
+    std::function<void (juce::PopupMenu&)> extraMenu;   // more right-click items (automate, MIDI learn)
 
     double toNormal (double v) const;
     double fromNormal (double n) const;

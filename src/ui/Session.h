@@ -13,7 +13,7 @@
 namespace take::ui
 {
 enum class Tool { Pointer, Split, Pencil };
-enum class LowerPane { None, Editor, Mixer, Takes };
+enum class LowerPane { None, Editor, Mixer, Takes, Smart, Grid, Sound };
 
 // Everything one open song needs: the project, its audio, the engine and audio device, and the
 // view state shared by the panes (selection, tool, zoom). Message thread only.
