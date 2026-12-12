@@ -2,8 +2,8 @@
 
 A desktop music studio for Windows: record, edit, arrange, mix and finish songs.
 
-**Status: early development.** Stage 1 of 9 is done: the project document, musical time, undo, and saving
-and loading. There is no app window yet. See `docs/SPEC.md` for the full specification and build order.
+**Status: early development.** Stages 1 and 2 of 9 are done: the project document, musical time, undo,
+saving and loading, the audio engine, synth, bounce to WAV and the demo song. There is no app window yet. See `docs/SPEC.md` for the full specification and build order.
 
 ## Building
 

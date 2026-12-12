@@ -1,0 +1,93 @@
+#pragma once
+
+#include "core/Doc.h"
+#include "core/Fades.h"
+#include "core/MusicalTime.h"
+#include "core/Patch.h"
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+// The RenderPlan (spec section 4): an immutable picture of what to play, built from the document on
+// the message thread and handed to the audio thread through an atomic pointer. Times are samples at
+// the plan's sample rate.
+namespace take
+{
+class TrackProcessor;
+struct AudioAsset;
+
+inline constexpr int kMaxRows = 8;
+
+struct NoteEvent
+{
+    std::int64_t start = 0;
+    std::int64_t end = 0;
+    std::uint64_t uid = 0;     // the same note keeps the same uid across plans
+    float pitch = 60.0f;
+    float velocity = 1.0f;     // 0..1
+    int row = 0;               // drum pad
+};
+
+struct AudioRegionPlan
+{
+    std::int64_t start = 0;            // song samples
+    std::int64_t end = 0;
+    const AudioAsset* asset = nullptr; // kept alive by RenderPlan::assets
+    double sourceStart = 0.0;          // asset sample at the region's start
+    double ratio = 1.0;                // asset samples per output sample
+    float gain = 1.0f;
+    double fadeIn = 0.0, fadeOut = 0.0;   // seconds
+    FadeCurve fadeInCurve = FadeCurve::Linear, fadeOutCurve = FadeCurve::Linear;
+    double lengthSeconds = 0.0;
+};
+
+struct TrackPlan
+{
+    juce::String id;                              // message thread only
+    std::shared_ptr<TrackProcessor> processor;    // the audio thread uses processor.get()
+    TrackKind kind = TrackKind::Audio;
+    int output = -1;                              // index of the group track this one feeds, -1 = main
+
+    std::vector<NoteEvent> notes;                 // sorted by start
+    std::vector<std::uint32_t> notesByUid;        // indexes into notes, sorted by uid
+    std::int64_t longestNote = 0;
+
+    std::vector<AudioRegionPlan> audio;           // sorted by start
+
+    int numRows = 1;
+    std::array<PatchParams, kMaxRows> params {};
+    std::array<int, kMaxRows> rowPitch {};
+
+    // The note event with this uid, or nullptr.
+    const NoteEvent* findNote (std::uint64_t uid) const noexcept;
+};
+
+struct RenderPlan
+{
+    double sampleRate = 48000.0;
+    TempoMap tempo;
+    bool loopOn = false;
+    std::int64_t loopStart = 0, loopEnd = 0;
+    std::int64_t songEnd = 0;
+    std::vector<TrackPlan> tracks;   // group tracks come after their members
+    std::vector<std::shared_ptr<const AudioAsset>> assets;
+};
+
+// ---- Mute and solo (spec section 4) ---------------------------------------------------------------
+
+struct MixFlags
+{
+    juce::String id;
+    juce::String group;   // id of this track's group, or empty
+    bool isGroup = false;
+    bool mute = false;
+    bool solo = false;
+};
+
+// Which tracks are heard. With any solo on, a track is heard if it is soloed, its group is soloed,
+// or (for a group) one of its members is soloed. A muted track, or a track in a muted group, is
+// never heard.
+std::vector<bool> computeAudible (const std::vector<MixFlags>& tracks);
+} // namespace take

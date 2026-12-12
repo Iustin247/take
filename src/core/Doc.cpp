@@ -1,4 +1,5 @@
 #include "core/Doc.h"
+#include "core/Patch.h"
 #include "core/Project.h"
 
 namespace take
@@ -206,6 +207,134 @@ namespace doc
         const juce::Identifier* projectContainers[] = {
             &ids::SECTIONS, &ids::TRACKS, &ids::ASSETS, &ids::PATCHES, &ids::PATTERNS, &ids::SNAPSHOTS, &ids::COMMENTS
         };
+
+        std::vector<Default> trackDefaults (Family family)
+        {
+            return {
+                { ids::name, "Track" },
+                { ids::family, toString (family) },
+                { ids::colour, colourToHex (familyColour (family)) },
+                { ids::kind, "audio" },
+                { ids::group, juce::String() },
+                { ids::collapsed, false },
+                { ids::patch, juce::String() },
+                { ids::input, 0 },
+                { ids::monitor, false },
+                { ids::arm, false },
+                { ids::gainDb, 0.0 },
+                { ids::pan, 0.0 },
+                { ids::mute, false },
+                { ids::solo, false },
+                { ids::locked, false },
+                { ids::height, 72 },
+                { ids::showAuto, false },
+                { ids::autoParam, "volume" },
+                { ids::eqLow, 0.0 },
+                { ids::eqMid, 0.0 },
+                { ids::eqHigh, 0.0 },
+                { ids::compOn, false },
+                { ids::compThresh, -18.0 },
+                { ids::delayMix, 0.0 },
+                { ids::delayFb, 0.35 },
+                { ids::reverbSend, 0.0 },
+                { ids::echoSend, 0.0 },
+            };
+        }
+
+        std::vector<Default> clipDefaults()
+        {
+            return {
+                { ids::name, juce::String() },
+                { ids::start, (juce::int64) 0 },
+                { ids::length, (juce::int64) (4 * kTicksPerQuarter) },
+                { ids::offset, (juce::int64) 0 },
+                { ids::locked, false },
+                { ids::mute, false },
+                { ids::activeTake, juce::String() },
+                { ids::gainDb, 0.0 },
+                { ids::fadeIn, 0.0 },
+                { ids::fadeOut, 0.0 },
+                { ids::fadeInCurve, "linear" },
+                { ids::fadeOutCurve, "linear" },
+                { ids::transpose, 0 },
+                { ids::velScale, 1.0 },
+                { ids::qGrid, (juce::int64) 0 },
+                { ids::qStrength, 1.0 },
+                { ids::pattern, juce::String() },
+            };
+        }
+
+        std::vector<Default> takeDefaults()
+        {
+            return {
+                { ids::label, "Take" },
+                { ids::source, "recorded" },
+                { ids::asset, juce::String() },
+                { ids::assetOffset, 0.0 },
+            };
+        }
+
+        int fillMissing (juce::ValueTree& node, const std::vector<Default>& defaults)
+        {
+            int added = 0;
+            for (const auto& d : defaults)
+            {
+                if (! node.hasProperty (d.id))
+                {
+                    node.setProperty (d.id, d.value, nullptr);
+                    ++added;
+                }
+            }
+            return added;
+        }
+
+        int ensureChild (juce::ValueTree& node, const juce::Identifier& type)
+        {
+            if (node.getChildWithName (type).isValid())
+                return 0;
+            node.appendChild (juce::ValueTree (type), nullptr);
+            return 1;
+        }
+
+        int normaliseTrack (juce::ValueTree& track)
+        {
+            int added = fillMissing (track, trackDefaults (familyOf (track)));
+            if (kindOf (track) == TrackKind::Drums)
+                added += ensureChild (track, ids::ROWS);
+            for (auto* type : { &ids::CLIPS, &ids::CELLS, &ids::AUTOMATION, &ids::INSERTS })
+                added += ensureChild (track, *type);
+
+            for (auto* holder : { &ids::CLIPS, &ids::CELLS })
+            {
+                for (auto clip : track.getChildWithName (*holder))
+                {
+                    if (! clip.hasType (ids::CLIP))
+                        continue;
+                    added += fillMissing (clip, clipDefaults());
+                    if (holder == &ids::CELLS && ! clip.hasProperty (ids::scene))
+                    {
+                        clip.setProperty (ids::scene, 0, nullptr);
+                        ++added;
+                    }
+
+                    for (auto take : clip)
+                    {
+                        if (! take.hasType (ids::TAKE))
+                            continue;
+                        added += fillMissing (take, takeDefaults());
+                        for (auto note : take)
+                        {
+                            if (note.hasType (ids::NOTE) && ! note.hasProperty (ids::ot))
+                            {
+                                note.setProperty (ids::ot, note.getProperty (ids::t, (juce::int64) 0), nullptr);
+                                ++added;
+                            }
+                        }
+                    }
+                }
+            }
+            return added;
+        }
     } // namespace
 
     juce::ValueTree makeEmptyProject (const juce::String& title)
@@ -241,6 +370,15 @@ namespace doc
                 ++added;
             }
         }
+
+        for (auto track : container (project, ids::TRACKS))
+            if (track.hasType (ids::TRACK))
+                added += normaliseTrack (track);
+
+        for (auto patch : container (project, ids::PATCHES))
+            if (patch.hasType (ids::PATCH))
+                added += normalisePatchNode (patch);
+
         return added;
     }
 
@@ -250,33 +388,9 @@ namespace doc
     {
         juce::ValueTree track (ids::TRACK);
         track.setProperty (ids::id, project.newId ('t'), nullptr);
+        fillMissing (track, trackDefaults (family));
         track.setProperty (ids::name, name, nullptr);
-        track.setProperty (ids::family, toString (family), nullptr);
-        track.setProperty (ids::colour, colourToHex (familyColour (family)), nullptr);
         track.setProperty (ids::kind, toString (kind), nullptr);
-        track.setProperty (ids::group, juce::String(), nullptr);
-        track.setProperty (ids::collapsed, false, nullptr);
-        track.setProperty (ids::patch, juce::String(), nullptr);
-        track.setProperty (ids::input, 0, nullptr);
-        track.setProperty (ids::monitor, false, nullptr);
-        track.setProperty (ids::arm, false, nullptr);
-        track.setProperty (ids::gainDb, 0.0, nullptr);
-        track.setProperty (ids::pan, 0.0, nullptr);
-        track.setProperty (ids::mute, false, nullptr);
-        track.setProperty (ids::solo, false, nullptr);
-        track.setProperty (ids::locked, false, nullptr);
-        track.setProperty (ids::height, 72, nullptr);
-        track.setProperty (ids::showAuto, false, nullptr);
-        track.setProperty (ids::autoParam, "volume", nullptr);
-        track.setProperty (ids::eqLow, 0.0, nullptr);
-        track.setProperty (ids::eqMid, 0.0, nullptr);
-        track.setProperty (ids::eqHigh, 0.0, nullptr);
-        track.setProperty (ids::compOn, false, nullptr);
-        track.setProperty (ids::compThresh, -18.0, nullptr);
-        track.setProperty (ids::delayMix, 0.0, nullptr);
-        track.setProperty (ids::delayFb, 0.35, nullptr);
-        track.setProperty (ids::reverbSend, 0.0, nullptr);
-        track.setProperty (ids::echoSend, 0.0, nullptr);
 
         if (kind == TrackKind::Drums)
             track.appendChild (juce::ValueTree (ids::ROWS), nullptr);
@@ -311,23 +425,10 @@ namespace doc
     {
         juce::ValueTree clip (ids::CLIP);
         clip.setProperty (ids::id, project.newId ('c'), nullptr);
+        fillMissing (clip, clipDefaults());
         clip.setProperty (ids::name, name.isNotEmpty() ? name : track.getProperty (ids::name).toString(), nullptr);
         clip.setProperty (ids::start, (juce::int64) start, nullptr);
         clip.setProperty (ids::length, (juce::int64) length, nullptr);
-        clip.setProperty (ids::offset, (juce::int64) 0, nullptr);
-        clip.setProperty (ids::locked, false, nullptr);
-        clip.setProperty (ids::mute, false, nullptr);
-        clip.setProperty (ids::activeTake, juce::String(), nullptr);
-        clip.setProperty (ids::gainDb, 0.0, nullptr);
-        clip.setProperty (ids::fadeIn, 0.0, nullptr);
-        clip.setProperty (ids::fadeOut, 0.0, nullptr);
-        clip.setProperty (ids::fadeInCurve, "linear", nullptr);
-        clip.setProperty (ids::fadeOutCurve, "linear", nullptr);
-        clip.setProperty (ids::transpose, 0, nullptr);
-        clip.setProperty (ids::velScale, 1.0, nullptr);
-        clip.setProperty (ids::qGrid, (juce::int64) 0, nullptr);
-        clip.setProperty (ids::qStrength, 1.0, nullptr);
-        clip.setProperty (ids::pattern, juce::String(), nullptr);
 
         track.getOrCreateChildWithName (ids::CLIPS, project.um()).appendChild (clip, project.um());
         return clip;
@@ -338,10 +439,9 @@ namespace doc
     {
         juce::ValueTree take (ids::TAKE);
         take.setProperty (ids::id, project.newId ('k'), nullptr);
+        fillMissing (take, takeDefaults());
         take.setProperty (ids::label, label, nullptr);
         take.setProperty (ids::source, source, nullptr);
-        take.setProperty (ids::asset, juce::String(), nullptr);
-        take.setProperty (ids::assetOffset, 0.0, nullptr);
 
         clip.appendChild (take, project.um());
         if (makeActive)

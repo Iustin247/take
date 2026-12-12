@@ -1,0 +1,339 @@
+#include "engine/PlanBuilder.h"
+#include "assets/AssetPool.h"
+#include "core/Hash.h"
+#include "core/Pattern.h"
+#include "engine/Dsp.h"
+#include "engine/TrackProcessor.h"
+
+#include <algorithm>
+
+namespace take
+{
+namespace
+{
+    constexpr Tick drumHitTicks = kTicksPerSixteenth / 2;
+
+    struct DefaultRow
+    {
+        int pitch;
+        const char* name;
+        const char* sound;
+    };
+
+    const DefaultRow defaultRows[] = { { 36, "Kick", "Round Kick" }, { 37, "Rim", "Wood Rim" }, { 42, "Hat", "Tight Hat" } };
+
+    // Which pad a drum note plays: a pad with that pitch, keys from 36 up, then General MIDI.
+    int rowForPitch (const TrackPlan& tp, int pitch)
+    {
+        for (int r = 0; r < tp.numRows; ++r)
+            if (tp.rowPitch[(size_t) r] == pitch)
+                return r;
+        if (pitch >= 36 && pitch < 36 + tp.numRows)
+            return pitch - 36;
+        switch (pitch)
+        {
+            case 35: case 36: return 0;
+            case 37: case 38: case 39: case 40: return juce::jmin (1, tp.numRows - 1);
+            case 42: case 44: case 46: return juce::jmin (2, tp.numRows - 1);
+            default: return -1;
+        }
+    }
+
+    void addMidiRegion (const juce::ValueTree& clip, const TempoMap& tempo, double sr, TrackPlan& tp)
+    {
+        const Tick start = doc::getTick (clip, ids::start);
+        const Tick length = doc::getTick (clip, ids::length);
+        const Tick offset = doc::getTick (clip, ids::offset);
+        const Tick regionEnd = start + length;
+        const int transpose = (int) clip.getProperty (ids::transpose, 0);
+        const double velScale = juce::jlimit (0.0, 2.0, (double) clip.getProperty (ids::velScale, 1.0));
+        const auto clipId = clip.getProperty (ids::id).toString();
+
+        const auto take = doc::activeTake (clip);
+        for (const auto& note : take)
+        {
+            if (! note.hasType (ids::NOTE))
+                continue;
+            const Tick t = doc::getTick (note, ids::t);
+            if (t < offset || t >= offset + length)
+                continue;
+
+            const Tick onset = start + (t - offset);
+            const Tick off = std::min (onset + std::max<Tick> (1, doc::getTick (note, ids::d, 1)), regionEnd);
+            int pitch = juce::jlimit (0, 127, (int) note.getProperty (ids::p, 60) + transpose);
+            int row = 0;
+            if (tp.kind == TrackKind::Drums)
+            {
+                row = rowForPitch (tp, pitch);
+                if (row < 0)
+                    continue;
+                pitch = tp.rowPitch[(size_t) row];
+            }
+
+            NoteEvent e;
+            e.start = tempo.ticksToSamples (onset, sr);
+            e.end = std::max (e.start + 1, tempo.ticksToSamples (off, sr));
+            e.uid = hashString (hashString (hashSeed, clipId), note.getProperty (ids::id).toString());
+            e.pitch = (float) pitch;
+            e.velocity = (float) juce::jlimit (1.0, 127.0, (double) (int) note.getProperty (ids::v, 100) * velScale) / 127.0f;
+            e.row = row;
+            tp.notes.push_back (e);
+        }
+    }
+
+    void addPatternRegion (const juce::ValueTree& project, const juce::ValueTree& clip, const TempoMap& tempo, double sr, TrackPlan& tp)
+    {
+        const Tick start = doc::getTick (clip, ids::start);
+        const Tick length = doc::getTick (clip, ids::length);
+        const Tick offset = doc::getTick (clip, ids::offset);
+        const auto clipId = clip.getProperty (ids::id).toString();
+        const Tick bar = tempo.ticksPerBar();
+        const int stepsPerBar = (int) (bar / kTicksPerSixteenth);
+
+        juce::StringArray patternIds;
+        patternIds.addTokens (clip.getProperty (ids::pattern).toString(), ",", {});
+        patternIds.trim();
+        patternIds.removeEmptyStrings();
+        if (patternIds.isEmpty())
+            return;
+
+        std::vector<PatternData> patterns;
+        for (const auto& id : patternIds)
+        {
+            const auto node = doc::findById (project, id);
+            patterns.push_back (node.hasType (ids::PATTERN) ? patternFromTree (node) : PatternData());
+        }
+
+        const Tick contentZero = start - offset;   // song position of the content's first bar
+        std::vector<StepHit> hits;
+        for (Tick k = offset / bar; k * bar < offset + length; ++k)
+        {
+            hits.clear();
+            const auto seed = hashMix (hashString (hashSeed, clipId), (std::uint64_t) k);
+            expandPatternBar (patterns[(size_t) (k % (Tick) patterns.size())], contentZero + k * bar, stepsPerBar, seed, hits);
+
+            for (const auto& h : hits)
+            {
+                if (h.t < start || h.t >= start + length || h.row >= tp.numRows)
+                    continue;
+                NoteEvent e;
+                e.start = tempo.ticksToSamples (h.t, sr);
+                e.end = std::max (e.start + 1, tempo.ticksToSamples (std::min (h.t + drumHitTicks, start + length), sr));
+                e.uid = hashMix (hashMix (seed, (std::uint64_t) h.row), (std::uint64_t) h.t);
+                e.pitch = (float) tp.rowPitch[(size_t) h.row];
+                e.velocity = (float) h.velocity / 127.0f;
+                e.row = h.row;
+                tp.notes.push_back (e);
+            }
+        }
+    }
+
+    void addAudioRegion (const juce::ValueTree& clip, const AssetPool& assets, const TempoMap& tempo, double sr,
+                         TrackPlan& tp, RenderPlan& plan)
+    {
+        const auto take = doc::activeTake (clip);
+        const auto asset = assets.get (take.getProperty (ids::asset).toString());
+        if (asset == nullptr || asset->numSamples() == 0)
+            return;
+
+        const Tick start = doc::getTick (clip, ids::start);
+        const Tick length = doc::getTick (clip, ids::length);
+        const Tick offset = doc::getTick (clip, ids::offset);
+
+        AudioRegionPlan r;
+        r.start = tempo.ticksToSamples (start, sr);
+        r.end = tempo.ticksToSamples (start + length, sr);
+        if (r.end <= r.start)
+            return;
+        r.asset = asset.get();
+        const double offsetSeconds = (double) take.getProperty (ids::assetOffset, 0.0) + tempo.ticksToSeconds ((double) offset);
+        r.sourceStart = offsetSeconds * asset->sampleRate;
+        r.ratio = asset->sampleRate / sr;
+        r.gain = dsp::dbToGain ((float) (double) clip.getProperty (ids::gainDb, 0.0));
+        r.fadeIn = juce::jmax (0.0, (double) clip.getProperty (ids::fadeIn, 0.0));
+        r.fadeOut = juce::jmax (0.0, (double) clip.getProperty (ids::fadeOut, 0.0));
+        r.fadeInCurve = fadeCurveFromString (clip.getProperty (ids::fadeInCurve).toString());
+        r.fadeOutCurve = fadeCurveFromString (clip.getProperty (ids::fadeOutCurve).toString());
+        r.lengthSeconds = (double) (r.end - r.start) / sr;
+        tp.audio.push_back (r);
+        plan.assets.push_back (asset);
+    }
+
+    // Overlapping audio regions crossfade: equal power over the overlap.
+    void crossfadeOverlaps (std::vector<AudioRegionPlan>& regions, double sr)
+    {
+        for (size_t i = 0; i + 1 < regions.size(); ++i)
+        {
+            auto& a = regions[i];
+            auto& b = regions[i + 1];
+            if (b.start >= a.end)
+                continue;
+            const double overlap = (double) (std::min (a.end, b.end) - b.start) / sr;
+            if (overlap > a.fadeOut)
+            {
+                a.fadeOut = overlap;
+                a.fadeOutCurve = FadeCurve::Sine;
+            }
+            if (overlap > b.fadeIn)
+            {
+                b.fadeIn = overlap;
+                b.fadeInCurve = FadeCurve::Sine;
+            }
+        }
+    }
+} // namespace
+
+PatchParams soundForPatchId (const juce::ValueTree& project, const juce::String& patchId, const juce::String& fallbackFactory)
+{
+    if (patchId.isNotEmpty())
+    {
+        const auto node = doc::findById (project, patchId);
+        if (node.hasType (ids::PATCH))
+            return patchFromTree (node).p;
+    }
+    if (const auto* factory = findFactorySound (fallbackFactory))
+        return factory->p;
+    return defaultPatchParams();
+}
+
+PatchParams soundForTrack (const juce::ValueTree& project, const juce::ValueTree& track)
+{
+    const auto family = doc::familyOf (track);
+    const char* fallback = family == Family::Bass ? "Round Bass" : "Felt Keys";
+    return soundForPatchId (project, track.getProperty (ids::patch).toString(), fallback);
+}
+
+Tick projectEndTick (const juce::ValueTree& project)
+{
+    Tick end = 0;
+    for (const auto& track : doc::container (project, ids::TRACKS))
+        for (const auto& clip : track.getChildWithName (ids::CLIPS))
+            end = std::max (end, doc::getTick (clip, ids::start) + doc::getTick (clip, ids::length));
+    return end;
+}
+
+std::vector<MixFlags> mixFlagsOf (const juce::ValueTree& project)
+{
+    std::vector<MixFlags> flags;
+    for (const auto& track : doc::container (project, ids::TRACKS))
+    {
+        if (! track.hasType (ids::TRACK))
+            continue;
+        MixFlags f;
+        f.id = track.getProperty (ids::id).toString();
+        f.group = track.getProperty (ids::group).toString();
+        f.isGroup = doc::kindOf (track) == TrackKind::Group;
+        f.mute = (bool) track.getProperty (ids::mute, false);
+        f.solo = (bool) track.getProperty (ids::solo, false);
+        flags.push_back (f);
+    }
+    return flags;
+}
+
+std::unique_ptr<RenderPlan> buildPlan (const juce::ValueTree& project, const AssetPool& assets, double sr,
+                                       ProcessorRegistry& registry, const PlanOptions& options)
+{
+    auto plan = std::make_unique<RenderPlan>();
+    plan->sampleRate = sr;
+    plan->tempo = TempoMap::fromProject (project);
+    const auto& tempo = plan->tempo;
+
+    const Tick loopStart = doc::getTick (project, ids::loopStart);
+    const Tick loopEnd = doc::getTick (project, ids::loopEnd);
+    plan->loopOn = ! options.ignoreLoop && (bool) project.getProperty (ids::loopOn, false) && loopEnd > loopStart;
+    plan->loopStart = tempo.ticksToSamples (loopStart, sr);
+    plan->loopEnd = tempo.ticksToSamples (loopEnd, sr);
+    plan->songEnd = tempo.ticksToSamples (projectEndTick (project), sr);
+
+    // Members first, then groups, so a group's input is complete before it runs.
+    std::vector<juce::ValueTree> order;
+    for (const auto& track : doc::container (project, ids::TRACKS))
+        if (track.hasType (ids::TRACK) && doc::kindOf (track) != TrackKind::Group)
+            order.push_back (track);
+    const auto firstGroup = order.size();
+    for (const auto& track : doc::container (project, ids::TRACKS))
+        if (track.hasType (ids::TRACK) && doc::kindOf (track) == TrackKind::Group)
+            order.push_back (track);
+
+    juce::StringArray trackIds;
+    for (const auto& track : order)
+        trackIds.add (track.getProperty (ids::id).toString());
+
+    plan->tracks.resize (order.size());
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        const auto& track = order[i];
+        auto& tp = plan->tracks[i];
+        tp.id = trackIds[(int) i];
+        tp.processor = registry.get (tp.id);
+        tp.kind = doc::kindOf (track);
+
+        const auto groupId = track.getProperty (ids::group).toString();
+        const int groupIndex = groupId.isNotEmpty() ? trackIds.indexOf (groupId) : -1;
+        tp.output = (i < firstGroup && groupIndex >= (int) firstGroup) ? groupIndex : -1;
+
+        // Sounds
+        if (tp.kind == TrackKind::Drums)
+        {
+            const auto rows = track.getChildWithName (ids::ROWS);
+            tp.numRows = 0;
+            for (const auto& row : rows)
+            {
+                if (! row.hasType (ids::ROW) || tp.numRows >= kMaxRows)
+                    continue;
+                const auto r = (size_t) tp.numRows++;
+                tp.rowPitch[r] = juce::jlimit (0, 127, (int) row.getProperty (ids::pitch, 36 + (int) r));
+                tp.params[r] = soundForPatchId (project, row.getProperty (ids::patch).toString(),
+                                                r < 3 ? defaultRows[r].sound : "Round Kick");
+            }
+            if (tp.numRows == 0)
+            {
+                tp.numRows = 3;
+                for (size_t r = 0; r < 3; ++r)
+                {
+                    tp.rowPitch[r] = defaultRows[r].pitch;
+                    tp.params[r] = findFactorySound (defaultRows[r].sound)->p;
+                }
+            }
+        }
+        else
+        {
+            tp.numRows = 1;
+            tp.params[0] = soundForTrack (project, track);
+            tp.rowPitch[0] = 60;
+        }
+
+        // Regions
+        for (const auto& clip : track.getChildWithName (ids::CLIPS))
+        {
+            if (! clip.hasType (ids::CLIP) || (bool) clip.getProperty (ids::mute, false))
+                continue;
+
+            if (tp.kind == TrackKind::Audio)
+                addAudioRegion (clip, assets, tempo, sr, tp, *plan);
+            else if (tp.kind == TrackKind::Drums && clip.getProperty (ids::pattern).toString().isNotEmpty())
+                addPatternRegion (project, clip, tempo, sr, tp);
+            else if (tp.kind != TrackKind::Group)
+                addMidiRegion (clip, tempo, sr, tp);
+        }
+
+        std::stable_sort (tp.notes.begin(), tp.notes.end(),
+                          [] (const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
+        tp.notesByUid.resize (tp.notes.size());
+        for (size_t n = 0; n < tp.notes.size(); ++n)
+        {
+            tp.notesByUid[n] = (std::uint32_t) n;
+            tp.longestNote = std::max (tp.longestNote, tp.notes[n].end - tp.notes[n].start);
+        }
+        std::sort (tp.notesByUid.begin(), tp.notesByUid.end(),
+                   [&tp] (std::uint32_t a, std::uint32_t b) { return tp.notes[a].uid < tp.notes[b].uid; });
+
+        std::stable_sort (tp.audio.begin(), tp.audio.end(),
+                          [] (const AudioRegionPlan& a, const AudioRegionPlan& b) { return a.start < b.start; });
+        crossfadeOverlaps (tp.audio, sr);
+    }
+
+    registry.retainOnly (trackIds);
+    return plan;
+}
+} // namespace take

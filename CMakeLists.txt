@@ -52,6 +52,13 @@ target_include_directories(take_juce INTERFACE $<TARGET_PROPERTY:take_juce,INCLU
 target_compile_definitions(take_juce INTERFACE $<TARGET_PROPERTY:take_juce,COMPILE_DEFINITIONS>)
 
 # --------------------------------------------------------------------------------------------------
+# Files built into the app.
+juce_add_binary_data(take_resources
+    HEADER_NAME TakeResources.h
+    NAMESPACE TakeRes
+    SOURCES resources/demo/low_water.json)
+
+# --------------------------------------------------------------------------------------------------
 # take_lib = core + engine + assets + ai. No UI, no audio device in core.
 file(GLOB_RECURSE TAKE_LIB_SOURCES CONFIGURE_DEPENDS
     src/core/*.cpp src/core/*.h
@@ -63,7 +70,7 @@ target_include_directories(take_lib PUBLIC src)
 target_compile_definitions(take_lib PUBLIC TAKE_VERSION_STRING="${PROJECT_VERSION}")
 target_link_libraries(take_lib
     PUBLIC take_juce
-    PRIVATE juce::juce_recommended_warning_flags)
+    PRIVATE take_resources juce::juce_recommended_warning_flags)
 
 # --------------------------------------------------------------------------------------------------
 if(TAKE_BUILD_TESTS)

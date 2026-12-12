@@ -1,0 +1,6525 @@
+{
+ "format": "take",
+ "version": 1,
+ "project": {
+  "type": "PROJECT",
+  "props": {
+   "title": "Low Water",
+   "bpm": 96.0,
+   "tsNum": 4,
+   "tsDen": 4,
+   "keyTonic": 2,
+   "keyMinor": true,
+   "lengthBars": 16,
+   "loopOn": false,
+   "loopStart": 30720,
+   "loopEnd": 46080,
+   "playhead": 0,
+   "countIn": 0,
+   "punchOn": false,
+   "punchIn": 30720,
+   "punchOut": 46080,
+   "reverbReturnDb": -6.0,
+   "echoReturnDb": -9.0,
+   "scaleRoot": 2,
+   "scaleType": "minor"
+  },
+  "children": [
+   {
+    "type": "SECTIONS",
+    "children": [
+     {
+      "type": "SECTION",
+      "props": {
+       "id": "s285",
+       "name": "Intro",
+       "start": 0,
+       "end": 15360
+      }
+     },
+     {
+      "type": "SECTION",
+      "props": {
+       "id": "s286",
+       "name": "Verse",
+       "start": 15360,
+       "end": 30720
+      }
+     },
+     {
+      "type": "SECTION",
+      "props": {
+       "id": "s287",
+       "name": "Chorus",
+       "start": 30720,
+       "end": 46080
+      }
+     },
+     {
+      "type": "SECTION",
+      "props": {
+       "id": "s288",
+       "name": "Outro",
+       "start": 46080,
+       "end": 61440
+      }
+     }
+    ]
+   },
+   {
+    "type": "TRACKS",
+    "children": [
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t15",
+       "name": "Rhythm",
+       "family": "group",
+       "kind": "group",
+       "gainDb": -1.0
+      }
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t22",
+       "name": "Drums",
+       "family": "drums",
+       "kind": "audio",
+       "group": "t15",
+       "gainDb": -3.0
+      },
+      "children": [
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c17",
+           "name": "Verse drums",
+           "start": 15360,
+           "length": 15360,
+           "locked": false,
+           "activeTake": "k16"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k16",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a9",
+             "assetOffset": 0.0
+            }
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c19",
+           "name": "Chorus drums",
+           "start": 30720,
+           "length": 15360,
+           "locked": true,
+           "activeTake": "k18"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k18",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a9",
+             "assetOffset": 10.0
+            }
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c21",
+           "name": "Outro drums",
+           "start": 46080,
+           "length": 15360,
+           "locked": false,
+           "activeTake": "k20"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k20",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a9",
+             "assetOffset": 20.0
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t28",
+       "name": "Drum machine",
+       "family": "drumMachine",
+       "kind": "drums",
+       "group": "t15",
+       "gainDb": -4.0,
+       "pan": 0.1
+      },
+      "children": [
+       {
+        "type": "ROWS",
+        "children": [
+         {
+          "type": "ROW",
+          "props": {
+           "name": "Kick",
+           "patch": "p3",
+           "pitch": 36
+          }
+         },
+         {
+          "type": "ROW",
+          "props": {
+           "name": "Rim",
+           "patch": "p4",
+           "pitch": 37
+          }
+         },
+         {
+          "type": "ROW",
+          "props": {
+           "name": "Hat",
+           "patch": "p5",
+           "pitch": 42
+          }
+         }
+        ]
+       },
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c23",
+           "name": "Intro beat",
+           "start": 0,
+           "length": 15360,
+           "pattern": "q6"
+          }
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c24",
+           "name": "Groove",
+           "start": 15360,
+           "length": 30720,
+           "pattern": "q7,q7,q7,q8"
+          }
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c25",
+           "name": "Outro beat",
+           "start": 46080,
+           "length": 15360,
+           "pattern": "q7,q7,q7,q6"
+          }
+         }
+        ]
+       },
+       {
+        "type": "CELLS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c26",
+           "name": "Groove loop",
+           "start": 0,
+           "length": 3840,
+           "pattern": "q7",
+           "scene": 0
+          }
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c27",
+           "name": "Sparse loop",
+           "start": 0,
+           "length": 3840,
+           "pattern": "q6",
+           "scene": 1
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t151",
+       "name": "Synth bass",
+       "family": "bass",
+       "kind": "midi",
+       "patch": "p1",
+       "gainDb": -2.0
+      },
+      "children": [
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c62",
+           "name": "Verse bass",
+           "start": 15360,
+           "length": 15360,
+           "activeTake": "k61"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k61",
+             "label": "Take 1",
+             "source": "drawn"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n29",
+               "p": 38,
+               "t": 0,
+               "d": 420,
+               "v": 100,
+               "ot": 0
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n30",
+               "p": 38,
+               "t": 480,
+               "d": 420,
+               "v": 84,
+               "ot": 480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n31",
+               "p": 50,
+               "t": 960,
+               "d": 420,
+               "v": 100,
+               "ot": 960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n32",
+               "p": 38,
+               "t": 1440,
+               "d": 420,
+               "v": 84,
+               "ot": 1440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n33",
+               "p": 38,
+               "t": 1920,
+               "d": 420,
+               "v": 100,
+               "ot": 1920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n34",
+               "p": 38,
+               "t": 2400,
+               "d": 420,
+               "v": 84,
+               "ot": 2400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n35",
+               "p": 45,
+               "t": 2880,
+               "d": 420,
+               "v": 100,
+               "ot": 2880
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n36",
+               "p": 38,
+               "t": 3360,
+               "d": 420,
+               "v": 84,
+               "ot": 3360
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n37",
+               "p": 34,
+               "t": 3840,
+               "d": 420,
+               "v": 100,
+               "ot": 3840
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n38",
+               "p": 34,
+               "t": 4320,
+               "d": 420,
+               "v": 84,
+               "ot": 4320
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n39",
+               "p": 46,
+               "t": 4800,
+               "d": 420,
+               "v": 100,
+               "ot": 4800
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n40",
+               "p": 34,
+               "t": 5280,
+               "d": 420,
+               "v": 84,
+               "ot": 5280
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n41",
+               "p": 34,
+               "t": 5760,
+               "d": 420,
+               "v": 100,
+               "ot": 5760
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n42",
+               "p": 34,
+               "t": 6240,
+               "d": 420,
+               "v": 84,
+               "ot": 6240
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n43",
+               "p": 41,
+               "t": 6720,
+               "d": 420,
+               "v": 100,
+               "ot": 6720
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n44",
+               "p": 34,
+               "t": 7200,
+               "d": 420,
+               "v": 84,
+               "ot": 7200
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n45",
+               "p": 41,
+               "t": 7680,
+               "d": 420,
+               "v": 100,
+               "ot": 7680
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n46",
+               "p": 41,
+               "t": 8160,
+               "d": 420,
+               "v": 84,
+               "ot": 8160
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n47",
+               "p": 53,
+               "t": 8640,
+               "d": 420,
+               "v": 100,
+               "ot": 8640
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n48",
+               "p": 41,
+               "t": 9120,
+               "d": 420,
+               "v": 84,
+               "ot": 9120
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n49",
+               "p": 41,
+               "t": 9600,
+               "d": 420,
+               "v": 100,
+               "ot": 9600
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n50",
+               "p": 41,
+               "t": 10080,
+               "d": 420,
+               "v": 84,
+               "ot": 10080
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n51",
+               "p": 48,
+               "t": 10560,
+               "d": 420,
+               "v": 100,
+               "ot": 10560
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n52",
+               "p": 41,
+               "t": 11040,
+               "d": 420,
+               "v": 84,
+               "ot": 11040
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n53",
+               "p": 36,
+               "t": 11520,
+               "d": 420,
+               "v": 100,
+               "ot": 11520
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n54",
+               "p": 36,
+               "t": 12000,
+               "d": 420,
+               "v": 84,
+               "ot": 12000
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n55",
+               "p": 48,
+               "t": 12480,
+               "d": 420,
+               "v": 100,
+               "ot": 12480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n56",
+               "p": 36,
+               "t": 12960,
+               "d": 420,
+               "v": 84,
+               "ot": 12960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n57",
+               "p": 36,
+               "t": 13440,
+               "d": 420,
+               "v": 100,
+               "ot": 13440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n58",
+               "p": 36,
+               "t": 13920,
+               "d": 420,
+               "v": 84,
+               "ot": 13920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n59",
+               "p": 43,
+               "t": 14400,
+               "d": 420,
+               "v": 100,
+               "ot": 14400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n60",
+               "p": 36,
+               "t": 14880,
+               "d": 420,
+               "v": 84,
+               "ot": 14880
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c96",
+           "name": "Chorus bass",
+           "start": 30720,
+           "length": 15360,
+           "activeTake": "k95"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k95",
+             "label": "Take 1",
+             "source": "drawn"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n63",
+               "p": 34,
+               "t": 0,
+               "d": 420,
+               "v": 100,
+               "ot": 0
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n64",
+               "p": 34,
+               "t": 480,
+               "d": 420,
+               "v": 84,
+               "ot": 480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n65",
+               "p": 46,
+               "t": 960,
+               "d": 420,
+               "v": 100,
+               "ot": 960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n66",
+               "p": 34,
+               "t": 1440,
+               "d": 420,
+               "v": 84,
+               "ot": 1440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n67",
+               "p": 34,
+               "t": 1920,
+               "d": 420,
+               "v": 100,
+               "ot": 1920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n68",
+               "p": 34,
+               "t": 2400,
+               "d": 420,
+               "v": 84,
+               "ot": 2400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n69",
+               "p": 41,
+               "t": 2880,
+               "d": 420,
+               "v": 100,
+               "ot": 2880
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n70",
+               "p": 34,
+               "t": 3360,
+               "d": 420,
+               "v": 84,
+               "ot": 3360
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n71",
+               "p": 36,
+               "t": 3840,
+               "d": 420,
+               "v": 100,
+               "ot": 3840
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n72",
+               "p": 36,
+               "t": 4320,
+               "d": 420,
+               "v": 84,
+               "ot": 4320
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n73",
+               "p": 48,
+               "t": 4800,
+               "d": 420,
+               "v": 100,
+               "ot": 4800
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n74",
+               "p": 36,
+               "t": 5280,
+               "d": 420,
+               "v": 84,
+               "ot": 5280
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n75",
+               "p": 36,
+               "t": 5760,
+               "d": 420,
+               "v": 100,
+               "ot": 5760
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n76",
+               "p": 36,
+               "t": 6240,
+               "d": 420,
+               "v": 84,
+               "ot": 6240
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n77",
+               "p": 43,
+               "t": 6720,
+               "d": 420,
+               "v": 100,
+               "ot": 6720
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n78",
+               "p": 36,
+               "t": 7200,
+               "d": 420,
+               "v": 84,
+               "ot": 7200
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n79",
+               "p": 33,
+               "t": 7680,
+               "d": 420,
+               "v": 100,
+               "ot": 7680
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n80",
+               "p": 33,
+               "t": 8160,
+               "d": 420,
+               "v": 84,
+               "ot": 8160
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n81",
+               "p": 45,
+               "t": 8640,
+               "d": 420,
+               "v": 100,
+               "ot": 8640
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n82",
+               "p": 33,
+               "t": 9120,
+               "d": 420,
+               "v": 84,
+               "ot": 9120
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n83",
+               "p": 33,
+               "t": 9600,
+               "d": 420,
+               "v": 100,
+               "ot": 9600
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n84",
+               "p": 33,
+               "t": 10080,
+               "d": 420,
+               "v": 84,
+               "ot": 10080
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n85",
+               "p": 40,
+               "t": 10560,
+               "d": 420,
+               "v": 100,
+               "ot": 10560
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n86",
+               "p": 33,
+               "t": 11040,
+               "d": 420,
+               "v": 84,
+               "ot": 11040
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n87",
+               "p": 38,
+               "t": 11520,
+               "d": 420,
+               "v": 100,
+               "ot": 11520
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n88",
+               "p": 38,
+               "t": 12000,
+               "d": 420,
+               "v": 84,
+               "ot": 12000
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n89",
+               "p": 50,
+               "t": 12480,
+               "d": 420,
+               "v": 100,
+               "ot": 12480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n90",
+               "p": 38,
+               "t": 12960,
+               "d": 420,
+               "v": 84,
+               "ot": 12960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n91",
+               "p": 38,
+               "t": 13440,
+               "d": 420,
+               "v": 100,
+               "ot": 13440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n92",
+               "p": 38,
+               "t": 13920,
+               "d": 420,
+               "v": 84,
+               "ot": 13920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n93",
+               "p": 45,
+               "t": 14400,
+               "d": 420,
+               "v": 100,
+               "ot": 14400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n94",
+               "p": 38,
+               "t": 14880,
+               "d": 420,
+               "v": 84,
+               "ot": 14880
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c130",
+           "name": "Outro bass",
+           "start": 46080,
+           "length": 15360,
+           "activeTake": "k129"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k129",
+             "label": "Take 1",
+             "source": "drawn"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n97",
+               "p": 38,
+               "t": 0,
+               "d": 420,
+               "v": 100,
+               "ot": 0
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n98",
+               "p": 38,
+               "t": 480,
+               "d": 420,
+               "v": 84,
+               "ot": 480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n99",
+               "p": 50,
+               "t": 960,
+               "d": 420,
+               "v": 100,
+               "ot": 960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n100",
+               "p": 38,
+               "t": 1440,
+               "d": 420,
+               "v": 84,
+               "ot": 1440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n101",
+               "p": 38,
+               "t": 1920,
+               "d": 420,
+               "v": 100,
+               "ot": 1920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n102",
+               "p": 38,
+               "t": 2400,
+               "d": 420,
+               "v": 84,
+               "ot": 2400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n103",
+               "p": 45,
+               "t": 2880,
+               "d": 420,
+               "v": 100,
+               "ot": 2880
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n104",
+               "p": 38,
+               "t": 3360,
+               "d": 420,
+               "v": 84,
+               "ot": 3360
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n105",
+               "p": 34,
+               "t": 3840,
+               "d": 420,
+               "v": 100,
+               "ot": 3840
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n106",
+               "p": 34,
+               "t": 4320,
+               "d": 420,
+               "v": 84,
+               "ot": 4320
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n107",
+               "p": 46,
+               "t": 4800,
+               "d": 420,
+               "v": 100,
+               "ot": 4800
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n108",
+               "p": 34,
+               "t": 5280,
+               "d": 420,
+               "v": 84,
+               "ot": 5280
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n109",
+               "p": 34,
+               "t": 5760,
+               "d": 420,
+               "v": 100,
+               "ot": 5760
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n110",
+               "p": 34,
+               "t": 6240,
+               "d": 420,
+               "v": 84,
+               "ot": 6240
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n111",
+               "p": 41,
+               "t": 6720,
+               "d": 420,
+               "v": 100,
+               "ot": 6720
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n112",
+               "p": 34,
+               "t": 7200,
+               "d": 420,
+               "v": 84,
+               "ot": 7200
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n113",
+               "p": 36,
+               "t": 7680,
+               "d": 420,
+               "v": 100,
+               "ot": 7680
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n114",
+               "p": 36,
+               "t": 8160,
+               "d": 420,
+               "v": 84,
+               "ot": 8160
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n115",
+               "p": 48,
+               "t": 8640,
+               "d": 420,
+               "v": 100,
+               "ot": 8640
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n116",
+               "p": 36,
+               "t": 9120,
+               "d": 420,
+               "v": 84,
+               "ot": 9120
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n117",
+               "p": 36,
+               "t": 9600,
+               "d": 420,
+               "v": 100,
+               "ot": 9600
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n118",
+               "p": 36,
+               "t": 10080,
+               "d": 420,
+               "v": 84,
+               "ot": 10080
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n119",
+               "p": 43,
+               "t": 10560,
+               "d": 420,
+               "v": 100,
+               "ot": 10560
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n120",
+               "p": 36,
+               "t": 11040,
+               "d": 420,
+               "v": 84,
+               "ot": 11040
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n121",
+               "p": 38,
+               "t": 11520,
+               "d": 420,
+               "v": 100,
+               "ot": 11520
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n122",
+               "p": 38,
+               "t": 12000,
+               "d": 420,
+               "v": 84,
+               "ot": 12000
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n123",
+               "p": 50,
+               "t": 12480,
+               "d": 420,
+               "v": 100,
+               "ot": 12480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n124",
+               "p": 38,
+               "t": 12960,
+               "d": 420,
+               "v": 84,
+               "ot": 12960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n125",
+               "p": 38,
+               "t": 13440,
+               "d": 420,
+               "v": 100,
+               "ot": 13440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n126",
+               "p": 38,
+               "t": 13920,
+               "d": 420,
+               "v": 84,
+               "ot": 13920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n127",
+               "p": 45,
+               "t": 14400,
+               "d": 420,
+               "v": 100,
+               "ot": 14400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n128",
+               "p": 38,
+               "t": 14880,
+               "d": 420,
+               "v": 84,
+               "ot": 14880
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "CELLS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c149",
+           "name": "Dm pulse",
+           "start": 0,
+           "length": 3840,
+           "scene": 0,
+           "activeTake": "k139"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k139",
+             "label": "Take 1",
+             "source": "drawn"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n131",
+               "p": 38,
+               "t": 0,
+               "d": 420,
+               "v": 96,
+               "ot": 0
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n132",
+               "p": 38,
+               "t": 480,
+               "d": 420,
+               "v": 96,
+               "ot": 480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n133",
+               "p": 38,
+               "t": 960,
+               "d": 420,
+               "v": 96,
+               "ot": 960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n134",
+               "p": 38,
+               "t": 1440,
+               "d": 420,
+               "v": 96,
+               "ot": 1440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n135",
+               "p": 38,
+               "t": 1920,
+               "d": 420,
+               "v": 96,
+               "ot": 1920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n136",
+               "p": 38,
+               "t": 2400,
+               "d": 420,
+               "v": 96,
+               "ot": 2400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n137",
+               "p": 38,
+               "t": 2880,
+               "d": 420,
+               "v": 96,
+               "ot": 2880
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n138",
+               "p": 38,
+               "t": 3360,
+               "d": 420,
+               "v": 96,
+               "ot": 3360
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c150",
+           "name": "Bb pulse",
+           "start": 0,
+           "length": 3840,
+           "scene": 1,
+           "activeTake": "k148"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k148",
+             "label": "Take 1",
+             "source": "drawn"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n140",
+               "p": 34,
+               "t": 0,
+               "d": 420,
+               "v": 96,
+               "ot": 0
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n141",
+               "p": 34,
+               "t": 480,
+               "d": 420,
+               "v": 96,
+               "ot": 480
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n142",
+               "p": 34,
+               "t": 960,
+               "d": 420,
+               "v": 96,
+               "ot": 960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n143",
+               "p": 34,
+               "t": 1440,
+               "d": 420,
+               "v": 96,
+               "ot": 1440
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n144",
+               "p": 34,
+               "t": 1920,
+               "d": 420,
+               "v": 96,
+               "ot": 1920
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n145",
+               "p": 34,
+               "t": 2400,
+               "d": 420,
+               "v": 96,
+               "ot": 2400
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n146",
+               "p": 34,
+               "t": 2880,
+               "d": 420,
+               "v": 96,
+               "ot": 2880
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n147",
+               "p": 34,
+               "t": 3360,
+               "d": 420,
+               "v": 96,
+               "ot": 3360
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t272",
+       "name": "Felt piano",
+       "family": "keys",
+       "kind": "midi",
+       "patch": "p2",
+       "gainDb": -3.0,
+       "pan": -0.15,
+       "reverbSend": 0.2
+      },
+      "children": [
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c181",
+           "name": "Intro piano",
+           "start": 0,
+           "length": 15360,
+           "activeTake": "k180"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k180",
+             "label": "Take 1",
+             "source": "recorded"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n152",
+               "p": 50,
+               "t": 32,
+               "d": 3500,
+               "v": 78,
+               "ot": 32
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n153",
+               "p": 62,
+               "t": 42,
+               "d": 1750,
+               "v": 69,
+               "ot": 42
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n154",
+               "p": 65,
+               "t": 48,
+               "d": 1750,
+               "v": 80,
+               "ot": 48
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n155",
+               "p": 69,
+               "t": 54,
+               "d": 1750,
+               "v": 71,
+               "ot": 54
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n156",
+               "p": 62,
+               "t": 1975,
+               "d": 1750,
+               "v": 77,
+               "ot": 1975
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n157",
+               "p": 65,
+               "t": 1981,
+               "d": 1750,
+               "v": 68,
+               "ot": 1981
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n158",
+               "p": 69,
+               "t": 1987,
+               "d": 1750,
+               "v": 70,
+               "ot": 1987
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n159",
+               "p": 46,
+               "t": 3888,
+               "d": 3500,
+               "v": 78,
+               "ot": 3888
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n160",
+               "p": 62,
+               "t": 3870,
+               "d": 1750,
+               "v": 82,
+               "ot": 3870
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n161",
+               "p": 65,
+               "t": 3876,
+               "d": 1750,
+               "v": 72,
+               "ot": 3876
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n162",
+               "p": 70,
+               "t": 3882,
+               "d": 1750,
+               "v": 79,
+               "ot": 3882
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n163",
+               "p": 62,
+               "t": 5803,
+               "d": 1750,
+               "v": 83,
+               "ot": 5803
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n164",
+               "p": 65,
+               "t": 5809,
+               "d": 1750,
+               "v": 71,
+               "ot": 5809
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n165",
+               "p": 70,
+               "t": 5815,
+               "d": 1750,
+               "v": 69,
+               "ot": 5815
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n166",
+               "p": 53,
+               "t": 7710,
+               "d": 3500,
+               "v": 78,
+               "ot": 7710
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n167",
+               "p": 60,
+               "t": 7725,
+               "d": 1750,
+               "v": 70,
+               "ot": 7725
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n168",
+               "p": 65,
+               "t": 7731,
+               "d": 1750,
+               "v": 75,
+               "ot": 7731
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n169",
+               "p": 69,
+               "t": 7737,
+               "d": 1750,
+               "v": 68,
+               "ot": 7737
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n170",
+               "p": 60,
+               "t": 9620,
+               "d": 1750,
+               "v": 81,
+               "ot": 9620
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n171",
+               "p": 65,
+               "t": 9626,
+               "d": 1750,
+               "v": 75,
+               "ot": 9626
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n172",
+               "p": 69,
+               "t": 9632,
+               "d": 1750,
+               "v": 84,
+               "ot": 9632
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n173",
+               "p": 48,
+               "t": 11554,
+               "d": 3500,
+               "v": 78,
+               "ot": 11554
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n174",
+               "p": 60,
+               "t": 11544,
+               "d": 1750,
+               "v": 77,
+               "ot": 11544
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n175",
+               "p": 64,
+               "t": 11550,
+               "d": 1750,
+               "v": 76,
+               "ot": 11550
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n176",
+               "p": 67,
+               "t": 11556,
+               "d": 1750,
+               "v": 78,
+               "ot": 11556
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n177",
+               "p": 60,
+               "t": 13472,
+               "d": 1750,
+               "v": 77,
+               "ot": 13472
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n178",
+               "p": 64,
+               "t": 13478,
+               "d": 1750,
+               "v": 69,
+               "ot": 13478
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n179",
+               "p": 67,
+               "t": 13484,
+               "d": 1750,
+               "v": 84,
+               "ot": 13484
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c211",
+           "name": "Verse piano",
+           "start": 15360,
+           "length": 15360,
+           "activeTake": "k210"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k210",
+             "label": "Take 1",
+             "source": "recorded"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n182",
+               "p": 50,
+               "t": 55,
+               "d": 3500,
+               "v": 78,
+               "ot": 55
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n183",
+               "p": 62,
+               "t": 44,
+               "d": 1750,
+               "v": 81,
+               "ot": 44
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n184",
+               "p": 65,
+               "t": 50,
+               "d": 1750,
+               "v": 84,
+               "ot": 50
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n185",
+               "p": 69,
+               "t": 56,
+               "d": 1750,
+               "v": 82,
+               "ot": 56
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n186",
+               "p": 62,
+               "t": 1955,
+               "d": 1750,
+               "v": 81,
+               "ot": 1955
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n187",
+               "p": 65,
+               "t": 1961,
+               "d": 1750,
+               "v": 84,
+               "ot": 1961
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n188",
+               "p": 69,
+               "t": 1967,
+               "d": 1750,
+               "v": 72,
+               "ot": 1967
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n189",
+               "p": 46,
+               "t": 3862,
+               "d": 3500,
+               "v": 78,
+               "ot": 3862
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n190",
+               "p": 62,
+               "t": 3878,
+               "d": 1750,
+               "v": 77,
+               "ot": 3878
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n191",
+               "p": 65,
+               "t": 3884,
+               "d": 1750,
+               "v": 74,
+               "ot": 3884
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n192",
+               "p": 70,
+               "t": 3890,
+               "d": 1750,
+               "v": 72,
+               "ot": 3890
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n193",
+               "p": 62,
+               "t": 5790,
+               "d": 1750,
+               "v": 75,
+               "ot": 5790
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n194",
+               "p": 65,
+               "t": 5796,
+               "d": 1750,
+               "v": 71,
+               "ot": 5796
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n195",
+               "p": 70,
+               "t": 5802,
+               "d": 1750,
+               "v": 79,
+               "ot": 5802
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n196",
+               "p": 53,
+               "t": 7702,
+               "d": 3500,
+               "v": 78,
+               "ot": 7702
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n197",
+               "p": 60,
+               "t": 7719,
+               "d": 1750,
+               "v": 72,
+               "ot": 7719
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n198",
+               "p": 65,
+               "t": 7725,
+               "d": 1750,
+               "v": 69,
+               "ot": 7725
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n199",
+               "p": 69,
+               "t": 7731,
+               "d": 1750,
+               "v": 81,
+               "ot": 7731
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n200",
+               "p": 60,
+               "t": 9653,
+               "d": 1750,
+               "v": 74,
+               "ot": 9653
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n201",
+               "p": 65,
+               "t": 9659,
+               "d": 1750,
+               "v": 76,
+               "ot": 9659
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n202",
+               "p": 69,
+               "t": 9665,
+               "d": 1750,
+               "v": 68,
+               "ot": 9665
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n203",
+               "p": 48,
+               "t": 11574,
+               "d": 3500,
+               "v": 78,
+               "ot": 11574
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n204",
+               "p": 60,
+               "t": 11555,
+               "d": 1750,
+               "v": 74,
+               "ot": 11555
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n205",
+               "p": 64,
+               "t": 11561,
+               "d": 1750,
+               "v": 76,
+               "ot": 11561
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n206",
+               "p": 67,
+               "t": 11567,
+               "d": 1750,
+               "v": 74,
+               "ot": 11567
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n207",
+               "p": 60,
+               "t": 13465,
+               "d": 1750,
+               "v": 83,
+               "ot": 13465
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n208",
+               "p": 64,
+               "t": 13471,
+               "d": 1750,
+               "v": 73,
+               "ot": 13471
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n209",
+               "p": 67,
+               "t": 13477,
+               "d": 1750,
+               "v": 83,
+               "ot": 13477
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c241",
+           "name": "Chorus piano",
+           "start": 30720,
+           "length": 15360,
+           "activeTake": "k240"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k240",
+             "label": "Take 1",
+             "source": "recorded"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n212",
+               "p": 46,
+               "t": 28,
+               "d": 3500,
+               "v": 78,
+               "ot": 28
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n213",
+               "p": 62,
+               "t": 36,
+               "d": 1750,
+               "v": 79,
+               "ot": 36
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n214",
+               "p": 65,
+               "t": 42,
+               "d": 1750,
+               "v": 83,
+               "ot": 42
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n215",
+               "p": 70,
+               "t": 48,
+               "d": 1750,
+               "v": 71,
+               "ot": 48
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n216",
+               "p": 62,
+               "t": 1948,
+               "d": 1750,
+               "v": 79,
+               "ot": 1948
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n217",
+               "p": 65,
+               "t": 1954,
+               "d": 1750,
+               "v": 82,
+               "ot": 1954
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n218",
+               "p": 70,
+               "t": 1960,
+               "d": 1750,
+               "v": 76,
+               "ot": 1960
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n219",
+               "p": 48,
+               "t": 3882,
+               "d": 3500,
+               "v": 78,
+               "ot": 3882
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n220",
+               "p": 60,
+               "t": 3889,
+               "d": 1750,
+               "v": 81,
+               "ot": 3889
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n221",
+               "p": 64,
+               "t": 3895,
+               "d": 1750,
+               "v": 84,
+               "ot": 3895
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n222",
+               "p": 67,
+               "t": 3901,
+               "d": 1750,
+               "v": 84,
+               "ot": 3901
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n223",
+               "p": 60,
+               "t": 5797,
+               "d": 1750,
+               "v": 80,
+               "ot": 5797
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n224",
+               "p": 64,
+               "t": 5803,
+               "d": 1750,
+               "v": 70,
+               "ot": 5803
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n225",
+               "p": 67,
+               "t": 5809,
+               "d": 1750,
+               "v": 72,
+               "ot": 5809
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n226",
+               "p": 45,
+               "t": 7734,
+               "d": 3500,
+               "v": 78,
+               "ot": 7734
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n227",
+               "p": 60,
+               "t": 7721,
+               "d": 1750,
+               "v": 71,
+               "ot": 7721
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n228",
+               "p": 64,
+               "t": 7727,
+               "d": 1750,
+               "v": 76,
+               "ot": 7727
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n229",
+               "p": 69,
+               "t": 7733,
+               "d": 1750,
+               "v": 77,
+               "ot": 7733
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n230",
+               "p": 60,
+               "t": 9654,
+               "d": 1750,
+               "v": 76,
+               "ot": 9654
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n231",
+               "p": 64,
+               "t": 9660,
+               "d": 1750,
+               "v": 71,
+               "ot": 9660
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n232",
+               "p": 69,
+               "t": 9666,
+               "d": 1750,
+               "v": 81,
+               "ot": 9666
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n233",
+               "p": 50,
+               "t": 11571,
+               "d": 3500,
+               "v": 78,
+               "ot": 11571
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n234",
+               "p": 62,
+               "t": 11543,
+               "d": 1750,
+               "v": 75,
+               "ot": 11543
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n235",
+               "p": 65,
+               "t": 11549,
+               "d": 1750,
+               "v": 84,
+               "ot": 11549
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n236",
+               "p": 69,
+               "t": 11555,
+               "d": 1750,
+               "v": 74,
+               "ot": 11555
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n237",
+               "p": 62,
+               "t": 13495,
+               "d": 1750,
+               "v": 82,
+               "ot": 13495
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n238",
+               "p": 65,
+               "t": 13501,
+               "d": 1750,
+               "v": 69,
+               "ot": 13501
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n239",
+               "p": 69,
+               "t": 13507,
+               "d": 1750,
+               "v": 78,
+               "ot": 13507
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c271",
+           "name": "Outro piano",
+           "start": 46080,
+           "length": 15360,
+           "activeTake": "k270"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k270",
+             "label": "Take 1",
+             "source": "recorded"
+            },
+            "children": [
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n242",
+               "p": 50,
+               "t": 40,
+               "d": 3500,
+               "v": 78,
+               "ot": 40
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n243",
+               "p": 62,
+               "t": 35,
+               "d": 1750,
+               "v": 81,
+               "ot": 35
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n244",
+               "p": 65,
+               "t": 41,
+               "d": 1750,
+               "v": 77,
+               "ot": 41
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n245",
+               "p": 69,
+               "t": 47,
+               "d": 1750,
+               "v": 78,
+               "ot": 47
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n246",
+               "p": 62,
+               "t": 1941,
+               "d": 1750,
+               "v": 68,
+               "ot": 1941
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n247",
+               "p": 65,
+               "t": 1947,
+               "d": 1750,
+               "v": 70,
+               "ot": 1947
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n248",
+               "p": 69,
+               "t": 1953,
+               "d": 1750,
+               "v": 82,
+               "ot": 1953
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n249",
+               "p": 46,
+               "t": 3863,
+               "d": 3500,
+               "v": 78,
+               "ot": 3863
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n250",
+               "p": 62,
+               "t": 3863,
+               "d": 1750,
+               "v": 73,
+               "ot": 3863
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n251",
+               "p": 65,
+               "t": 3869,
+               "d": 1750,
+               "v": 79,
+               "ot": 3869
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n252",
+               "p": 70,
+               "t": 3875,
+               "d": 1750,
+               "v": 75,
+               "ot": 3875
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n253",
+               "p": 62,
+               "t": 5805,
+               "d": 1750,
+               "v": 68,
+               "ot": 5805
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n254",
+               "p": 65,
+               "t": 5811,
+               "d": 1750,
+               "v": 79,
+               "ot": 5811
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n255",
+               "p": 70,
+               "t": 5817,
+               "d": 1750,
+               "v": 80,
+               "ot": 5817
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n256",
+               "p": 48,
+               "t": 7706,
+               "d": 3500,
+               "v": 78,
+               "ot": 7706
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n257",
+               "p": 60,
+               "t": 7700,
+               "d": 1750,
+               "v": 82,
+               "ot": 7700
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n258",
+               "p": 64,
+               "t": 7706,
+               "d": 1750,
+               "v": 72,
+               "ot": 7706
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n259",
+               "p": 67,
+               "t": 7712,
+               "d": 1750,
+               "v": 81,
+               "ot": 7712
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n260",
+               "p": 60,
+               "t": 9634,
+               "d": 1750,
+               "v": 73,
+               "ot": 9634
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n261",
+               "p": 64,
+               "t": 9640,
+               "d": 1750,
+               "v": 74,
+               "ot": 9640
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n262",
+               "p": 67,
+               "t": 9646,
+               "d": 1750,
+               "v": 82,
+               "ot": 9646
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n263",
+               "p": 50,
+               "t": 11568,
+               "d": 3500,
+               "v": 78,
+               "ot": 11568
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n264",
+               "p": 62,
+               "t": 11572,
+               "d": 1750,
+               "v": 75,
+               "ot": 11572
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n265",
+               "p": 65,
+               "t": 11578,
+               "d": 1750,
+               "v": 70,
+               "ot": 11578
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n266",
+               "p": 69,
+               "t": 11584,
+               "d": 1750,
+               "v": 68,
+               "ot": 11584
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n267",
+               "p": 62,
+               "t": 13492,
+               "d": 1750,
+               "v": 73,
+               "ot": 13492
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n268",
+               "p": 65,
+               "t": 13498,
+               "d": 1750,
+               "v": 77,
+               "ot": 13498
+              }
+             },
+             {
+              "type": "NOTE",
+              "props": {
+               "id": "n269",
+               "p": 69,
+               "t": 13504,
+               "d": 1750,
+               "v": 70,
+               "ot": 13504
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t277",
+       "name": "Guitar",
+       "family": "guitar",
+       "kind": "audio",
+       "gainDb": -5.0,
+       "pan": 0.35,
+       "reverbSend": 0.15
+      },
+      "children": [
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c274",
+           "name": "Chorus guitar",
+           "start": 30720,
+           "length": 15360,
+           "fadeOut": 0.02,
+           "activeTake": "k273"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k273",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a10",
+             "assetOffset": 0.0
+            }
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c276",
+           "name": "Outro guitar",
+           "start": 46080,
+           "length": 15360,
+           "fadeOut": 0.02,
+           "activeTake": "k275"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k275",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a10",
+             "assetOffset": 10.0
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "TRACK",
+      "props": {
+       "id": "t284",
+       "name": "Lead vocal",
+       "family": "vocals",
+       "kind": "audio",
+       "gainDb": -2.0,
+       "reverbSend": 0.25,
+       "echoSend": 0.12,
+       "compOn": true,
+       "compThresh": -16.0
+      },
+      "children": [
+       {
+        "type": "CLIPS",
+        "children": [
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c279",
+           "name": "Verse vocal",
+           "start": 15360,
+           "length": 15360,
+           "fadeIn": 0.01,
+           "fadeOut": 0.05,
+           "activeTake": "k278"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k278",
+             "label": "Demo take",
+             "source": "demo",
+             "asset": "a11",
+             "assetOffset": 0.0
+            }
+           }
+          ]
+         },
+         {
+          "type": "CLIP",
+          "props": {
+           "id": "c283",
+           "name": "Chorus vocal",
+           "start": 30720,
+           "length": 15360,
+           "fadeIn": 0.01,
+           "fadeOut": 0.05,
+           "activeTake": "k281"
+          },
+          "children": [
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k280",
+             "label": "Take 1",
+             "source": "demo",
+             "asset": "a12",
+             "assetOffset": 0.0
+            }
+           },
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k281",
+             "label": "Take 2",
+             "source": "demo",
+             "asset": "a13",
+             "assetOffset": 0.0
+            }
+           },
+           {
+            "type": "TAKE",
+            "props": {
+             "id": "k282",
+             "label": "Take 3",
+             "source": "demo",
+             "asset": "a14",
+             "assetOffset": 0.0
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "ASSETS",
+    "children": [
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a9",
+       "file": "Drums demo.wav",
+       "name": "Drums (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "kit",
+         "seed": 7,
+         "peakDb": -3.0,
+         "lengthBars": 12
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 0,
+           "d": 400,
+           "v": 113
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 1446,
+           "d": 400,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 1925,
+           "d": 400,
+           "v": 97
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 961,
+           "d": 300,
+           "v": 102
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 2884,
+           "d": 300,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 0,
+           "d": 120,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 480,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 963,
+           "d": 120,
+           "v": 88
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 1433,
+           "d": 120,
+           "v": 52
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 1922,
+           "d": 120,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 2392,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 2872,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 3362,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 3842,
+           "d": 400,
+           "v": 108
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 5288,
+           "d": 400,
+           "v": 95
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 5753,
+           "d": 400,
+           "v": 97
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 4801,
+           "d": 300,
+           "v": 108
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 6715,
+           "d": 300,
+           "v": 105
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 3843,
+           "d": 120,
+           "v": 85
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 4321,
+           "d": 120,
+           "v": 52
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 4804,
+           "d": 120,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 5282,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 5755,
+           "d": 120,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 6246,
+           "d": 120,
+           "v": 53
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 6726,
+           "d": 120,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 7200,
+           "d": 120,
+           "v": 55
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 7683,
+           "d": 400,
+           "v": 106
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 9125,
+           "d": 400,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 9598,
+           "d": 400,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 8639,
+           "d": 300,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 10568,
+           "d": 300,
+           "v": 105
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 7672,
+           "d": 120,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 8156,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 8633,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 9116,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 9602,
+           "d": 120,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 10087,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 10563,
+           "d": 120,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 11036,
+           "d": 120,
+           "v": 60
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 11522,
+           "d": 400,
+           "v": 105
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 12965,
+           "d": 400,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 13440,
+           "d": 400,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 12486,
+           "d": 300,
+           "v": 108
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 14395,
+           "d": 300,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 11528,
+           "d": 120,
+           "v": 88
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 11996,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 12486,
+           "d": 120,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 12958,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 13443,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 13927,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 14400,
+           "d": 150,
+           "v": 72
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 14634,
+           "d": 150,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 14880,
+           "d": 150,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 15121,
+           "d": 150,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 15359,
+           "d": 400,
+           "v": 107
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 16796,
+           "d": 400,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 17279,
+           "d": 400,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 16312,
+           "d": 300,
+           "v": 105
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 18235,
+           "d": 300,
+           "v": 105
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 15356,
+           "d": 120,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 15843,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 16312,
+           "d": 120,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 16794,
+           "d": 120,
+           "v": 53
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 17280,
+           "d": 120,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 17756,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 18242,
+           "d": 120,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 18717,
+           "d": 120,
+           "v": 56
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 19205,
+           "d": 400,
+           "v": 104
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 20648,
+           "d": 400,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 21127,
+           "d": 400,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 20167,
+           "d": 300,
+           "v": 110
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 22085,
+           "d": 300,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 19201,
+           "d": 120,
+           "v": 88
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 19679,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 20163,
+           "d": 120,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 20635,
+           "d": 120,
+           "v": 57
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 21128,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 21592,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 22080,
+           "d": 120,
+           "v": 83
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 22568,
+           "d": 120,
+           "v": 55
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 23038,
+           "d": 400,
+           "v": 116
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 24472,
+           "d": 400,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 24956,
+           "d": 400,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 23995,
+           "d": 300,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 25919,
+           "d": 300,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 23044,
+           "d": 120,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 23522,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 24002,
+           "d": 120,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 24475,
+           "d": 120,
+           "v": 55
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 24963,
+           "d": 120,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 25440,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 25922,
+           "d": 120,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 26404,
+           "d": 120,
+           "v": 63
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 26882,
+           "d": 400,
+           "v": 110
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 28321,
+           "d": 400,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 28804,
+           "d": 400,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 27841,
+           "d": 300,
+           "v": 110
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 29756,
+           "d": 300,
+           "v": 106
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 26875,
+           "d": 120,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 27357,
+           "d": 120,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 27842,
+           "d": 120,
+           "v": 85
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 28319,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 28804,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 29283,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 29752,
+           "d": 120,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 30237,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 30724,
+           "d": 400,
+           "v": 111
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 32162,
+           "d": 400,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 32640,
+           "d": 400,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 31673,
+           "d": 300,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 33608,
+           "d": 300,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 30715,
+           "d": 120,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 31203,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 31677,
+           "d": 120,
+           "v": 85
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 32155,
+           "d": 120,
+           "v": 55
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 32637,
+           "d": 120,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 33117,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 33603,
+           "d": 120,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 34085,
+           "d": 120,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 34565,
+           "d": 400,
+           "v": 112
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 36007,
+           "d": 400,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 36473,
+           "d": 400,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 35519,
+           "d": 300,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 37447,
+           "d": 300,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 34555,
+           "d": 120,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 35038,
+           "d": 120,
+           "v": 63
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 35519,
+           "d": 120,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 35998,
+           "d": 120,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 36477,
+           "d": 120,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 36968,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 37432,
+           "d": 120,
+           "v": 88
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 37916,
+           "d": 120,
+           "v": 59
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 38393,
+           "d": 400,
+           "v": 107
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 39845,
+           "d": 400,
+           "v": 95
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 40324,
+           "d": 400,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 39365,
+           "d": 300,
+           "v": 108
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 41283,
+           "d": 300,
+           "v": 107
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 38402,
+           "d": 120,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 38888,
+           "d": 120,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 39361,
+           "d": 120,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 39847,
+           "d": 120,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 40325,
+           "d": 120,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 40804,
+           "d": 120,
+           "v": 59
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 41274,
+           "d": 120,
+           "v": 83
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 41758,
+           "d": 120,
+           "v": 53
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 42232,
+           "d": 400,
+           "v": 116
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 43687,
+           "d": 400,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 36,
+           "t": 44156,
+           "d": 400,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 43200,
+           "d": 300,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 38,
+           "t": 45117,
+           "d": 300,
+           "v": 107
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 42246,
+           "d": 120,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 42720,
+           "d": 120,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 43195,
+           "d": 120,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 43679,
+           "d": 120,
+           "v": 60
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 44161,
+           "d": 120,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 44639,
+           "d": 120,
+           "v": 53
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 45121,
+           "d": 120,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 42,
+           "t": 45595,
+           "d": 120,
+           "v": 58
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a10",
+       "file": "Guitar demo.wav",
+       "name": "Guitar (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "pluck",
+         "seed": 9,
+         "peakDb": -5.0,
+         "lengthBars": 8
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 5,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 19,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 33,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 47,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 61,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 1441,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 1455,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 1469,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 1483,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 1497,
+           "d": 880,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 1924,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 1938,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 1952,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 1966,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 1980,
+           "d": 880,
+           "v": 78
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 2877,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 2891,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 2905,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 2919,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 2933,
+           "d": 880,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 3838,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 3852,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 3866,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 3880,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 3894,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 5279,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 5293,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 5307,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 5321,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 5335,
+           "d": 880,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 5762,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 5776,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 5790,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 5804,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 5818,
+           "d": 880,
+           "v": 78
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 6717,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 6731,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 6745,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 6759,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 6773,
+           "d": 880,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 45,
+           "t": 7674,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 7688,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 7702,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 7716,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 7730,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 9119,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 9133,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 9147,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 9161,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 45,
+           "t": 9175,
+           "d": 880,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 45,
+           "t": 9606,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 9620,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 9634,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 9648,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 9662,
+           "d": 880,
+           "v": 78
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 10556,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 10570,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 10584,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 10598,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 45,
+           "t": 10612,
+           "d": 880,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 11526,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 11540,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 11554,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 11568,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 12958,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 12972,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 12986,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 13000,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 13445,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 13459,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 13473,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 13487,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 14404,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 14418,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 14432,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 14446,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 15358,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 15372,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 15386,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 15400,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 16797,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 16811,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 16825,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 16839,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 17275,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 17289,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 17303,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 17317,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 18245,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 18259,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 18273,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 18287,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 19204,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 19218,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 19232,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 19246,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 19260,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 20635,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 20649,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 20663,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 20677,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 20691,
+           "d": 880,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 21119,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 21133,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 21147,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 21161,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 21175,
+           "d": 880,
+           "v": 78
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 22074,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 22088,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 58,
+           "t": 22102,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 53,
+           "t": 22116,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 46,
+           "t": 22130,
+           "d": 880,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 23040,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 23054,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 23068,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 23082,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 23096,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 24476,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 24490,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 24504,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 24518,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 24532,
+           "d": 880,
+           "v": 62
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 24966,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 24980,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 24994,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 25008,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 25022,
+           "d": 880,
+           "v": 78
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 25922,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 60,
+           "t": 25936,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 55,
+           "t": 25950,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 52,
+           "t": 25964,
+           "d": 880,
+           "v": 61
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 48,
+           "t": 25978,
+           "d": 880,
+           "v": 58
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 26881,
+           "d": 880,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 26895,
+           "d": 880,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 26909,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 26923,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 28318,
+           "d": 880,
+           "v": 74
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 28332,
+           "d": 880,
+           "v": 71
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 28346,
+           "d": 880,
+           "v": 68
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 28360,
+           "d": 880,
+           "v": 65
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 28794,
+           "d": 880,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 28808,
+           "d": 880,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 28822,
+           "d": 880,
+           "v": 84
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 28836,
+           "d": 880,
+           "v": 81
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 29764,
+           "d": 880,
+           "v": 70
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 29778,
+           "d": 880,
+           "v": 67
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 57,
+           "t": 29792,
+           "d": 880,
+           "v": 64
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 50,
+           "t": 29806,
+           "d": 880,
+           "v": 61
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a11",
+       "file": "Vocal verse demo.wav",
+       "name": "Verse vocal (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "voice",
+         "seed": 11,
+         "peakDb": -0.1,
+         "lengthBars": 4
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 2,
+           "d": 900,
+           "v": 97
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 959,
+           "d": 900,
+           "v": 103
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 67,
+           "t": 1923,
+           "d": 900,
+           "v": 98
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 2876,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 3834,
+           "d": 1800,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 5758,
+           "d": 900,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 67,
+           "t": 6718,
+           "d": 900,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 7690,
+           "d": 2700,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 10554,
+           "d": 900,
+           "v": 86
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 11529,
+           "d": 3000,
+           "v": 92
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a12",
+       "file": "Vocal chorus take 1 demo.wav",
+       "name": "Chorus vocal take 1 (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "voice",
+         "seed": 21,
+         "peakDb": -4.0,
+         "lengthBars": 4
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 74,
+           "t": 19,
+           "d": 900,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 979,
+           "d": 900,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 1932,
+           "d": 1800,
+           "v": 104
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 3850,
+           "d": 900,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 4800,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 5770,
+           "d": 1800,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 7700,
+           "d": 900,
+           "v": 99
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 67,
+           "t": 8624,
+           "d": 900,
+           "v": 95
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 9608,
+           "d": 900,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 10546,
+           "d": 900,
+           "v": 98
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 11506,
+           "d": 2880,
+           "v": 95
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a13",
+       "file": "Vocal chorus take 2 demo.wav",
+       "name": "Chorus vocal take 2 (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "voice",
+         "seed": 22,
+         "peakDb": -4.0,
+         "lengthBars": 4
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 74,
+           "t": 6,
+           "d": 900,
+           "v": 89
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 957,
+           "d": 900,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 1921,
+           "d": 1800,
+           "v": 88
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 3842,
+           "d": 900,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 4798,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 5749,
+           "d": 1800,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 7691,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 67,
+           "t": 8646,
+           "d": 900,
+           "v": 101
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 9596,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 10572,
+           "d": 900,
+           "v": 91
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 11518,
+           "d": 2880,
+           "v": 92
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "ASSET",
+      "props": {
+       "id": "a14",
+       "file": "Vocal chorus take 3 demo.wav",
+       "name": "Chorus vocal take 3 (demo recording)",
+       "channels": 1,
+       "sampleRate": 48000.0,
+       "samples": 0,
+       "demo": true
+      },
+      "children": [
+       {
+        "type": "RECIPE",
+        "props": {
+         "kind": "voice",
+         "seed": 23,
+         "peakDb": -4.0,
+         "lengthBars": 4
+        },
+        "children": [
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 74,
+           "t": 2,
+           "d": 900,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 962,
+           "d": 900,
+           "v": 94
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 1918,
+           "d": 1800,
+           "v": 93
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 72,
+           "t": 3839,
+           "d": 900,
+           "v": 87
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 70,
+           "t": 4801,
+           "d": 900,
+           "v": 92
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 5761,
+           "d": 1800,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 69,
+           "t": 7678,
+           "d": 900,
+           "v": 96
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 67,
+           "t": 8638,
+           "d": 900,
+           "v": 100
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 65,
+           "t": 9597,
+           "d": 900,
+           "v": 97
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 64,
+           "t": 10563,
+           "d": 900,
+           "v": 90
+          }
+         },
+         {
+          "type": "NOTE",
+          "props": {
+           "p": 62,
+           "t": 11516,
+           "d": 2880,
+           "v": 86
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "PATCHES",
+    "children": [
+     {
+      "type": "PATCH",
+      "props": {
+       "id": "p1",
+       "name": "Round Bass"
+      }
+     },
+     {
+      "type": "PATCH",
+      "props": {
+       "id": "p2",
+       "name": "Felt Keys"
+      }
+     },
+     {
+      "type": "PATCH",
+      "props": {
+       "id": "p3",
+       "name": "Round Kick"
+      }
+     },
+     {
+      "type": "PATCH",
+      "props": {
+       "id": "p4",
+       "name": "Wood Rim"
+      }
+     },
+     {
+      "type": "PATCH",
+      "props": {
+       "id": "p5",
+       "name": "Tight Hat"
+      }
+     }
+    ]
+   },
+   {
+    "type": "PATTERNS",
+    "children": [
+     {
+      "type": "PATTERN",
+      "props": {
+       "id": "q6",
+       "name": "Sparse",
+       "s0": "9000000000000000",
+       "s1": "0000000000000000",
+       "s2": "0050005000500050",
+       "swing": 0.0,
+       "chance": "999999999999999999999999999999999999999999999999",
+       "ratchets": "111111111111111111111111111111111111111111111111"
+      }
+     },
+     {
+      "type": "PATTERN",
+      "props": {
+       "id": "q7",
+       "name": "Groove",
+       "s0": "0000000000000000",
+       "s1": "0000500000005000",
+       "s2": "4040504040405045",
+       "swing": 0.25,
+       "chance": "999999999999999999999999999999999969996999699969",
+       "ratchets": "111111111111111111111111111111111111111111111112"
+      }
+     },
+     {
+      "type": "PATTERN",
+      "props": {
+       "id": "q8",
+       "name": "Fill",
+       "s0": "0000000000000000",
+       "s1": "0000500000506067",
+       "s2": "4040404040404040",
+       "swing": 0.25,
+       "chance": "999999999999999999999999999999999999999999999999",
+       "ratchets": "111111111111111111111111111112121111111111111111"
+      }
+     }
+    ]
+   },
+   {
+    "type": "SNAPSHOTS"
+   },
+   {
+    "type": "COMMENTS"
+   }
+  ]
+ }
+}

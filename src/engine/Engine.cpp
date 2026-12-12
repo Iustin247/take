@@ -1,0 +1,377 @@
+#include "engine/Engine.h"
+#include "assets/AssetPool.h"
+#include "engine/Dsp.h"
+
+#include <cmath>
+
+namespace take
+{
+Engine::Engine()
+{
+    prepare (48000.0, 512);
+}
+
+Engine::~Engine() = default;
+
+void Engine::prepare (double sampleRate, int maxBlockSize)
+{
+    sr = sampleRate > 0.0 ? sampleRate : 48000.0;
+    maxBlock = juce::jmax (16, maxBlockSize);
+
+    nextPlan.store (nullptr);
+    inUsePlan.store (nullptr);
+    tryingPlan.store (nullptr);
+    current = nullptr;
+    plans.clear();
+    registry.prepare (sr, maxBlock);
+
+    mainBus.setSize (2, maxBlock);
+    reverbBus.setSize (2, maxBlock);
+    echoBus.setSize (2, maxBlock);
+    mainBus.clear();
+    reverbBus.clear();
+    echoBus.clear();
+    reverb.prepare (sr);
+    echo.prepare (sr, 3.0);
+
+    pos = 0;
+    playing = false;
+    countInLeft = countInDone = 0;
+    playingNow.store (false);
+    countingInNow.store (false);
+    positionNow.store (0);
+}
+
+void Engine::update (const juce::ValueTree& project, const AssetPool& assets, const PlanOptions& options)
+{
+    auto plan = buildPlan (project, assets, sr, registry, options);
+    syncSettings (project);
+    auto* raw = plan.get();
+    plans.push_back (std::move (plan));
+    nextPlan.store (raw);
+    collectGarbage();
+}
+
+void Engine::syncSettings (const juce::ValueTree& project)
+{
+    const auto flags = mixFlagsOf (project);
+    const auto audible = computeAudible (flags);
+
+    int index = 0;
+    for (const auto& track : doc::container (project, ids::TRACKS))
+    {
+        if (! track.hasType (ids::TRACK))
+            continue;
+        const bool heard = audible[(size_t) index++];
+        auto processor = registry.find (track.getProperty (ids::id).toString());
+        if (processor == nullptr)
+            continue;
+
+        auto& s = processor->settings;
+        s.gainDb.store ((float) (double) track.getProperty (ids::gainDb, 0.0));
+        s.pan.store (juce::jlimit (-1.0f, 1.0f, (float) (double) track.getProperty (ids::pan, 0.0)));
+        s.audible.store (heard);
+        s.eqLow.store ((float) (double) track.getProperty (ids::eqLow, 0.0));
+        s.eqMid.store ((float) (double) track.getProperty (ids::eqMid, 0.0));
+        s.eqHigh.store ((float) (double) track.getProperty (ids::eqHigh, 0.0));
+        s.compOn.store ((bool) track.getProperty (ids::compOn, false));
+        s.compThresh.store ((float) (double) track.getProperty (ids::compThresh, -18.0));
+        const float delayMix = juce::jlimit (0.0f, 1.0f, (float) (double) track.getProperty (ids::delayMix, 0.0));
+        if (delayMix > 0.0f)
+            processor->ensureDelayMemory();
+        s.delayMix.store (delayMix);
+        s.delayFb.store (juce::jlimit (0.0f, 0.95f, (float) (double) track.getProperty (ids::delayFb, 0.35)));
+        s.reverbSend.store (juce::jlimit (0.0f, 1.0f, (float) (double) track.getProperty (ids::reverbSend, 0.0)));
+        s.echoSend.store (juce::jlimit (0.0f, 1.0f, (float) (double) track.getProperty (ids::echoSend, 0.0)));
+    }
+
+    reverbReturn.store (dsp::dbToGain ((float) (double) project.getProperty (ids::reverbReturnDb, 0.0)));
+    echoReturn.store (dsp::dbToGain ((float) (double) project.getProperty (ids::echoReturnDb, 0.0)));
+}
+
+void Engine::collectGarbage()
+{
+    // A plan may go once it is neither the newest nor in use (nor about to be) by the audio thread.
+    auto* newest = nextPlan.load();
+    auto* inUse = inUsePlan.load();
+    auto* trying = tryingPlan.load();
+    plans.erase (std::remove_if (plans.begin(), plans.end(),
+                                 [&] (const std::unique_ptr<RenderPlan>& p)
+                                 { return p.get() != newest && p.get() != inUse && p.get() != trying; }),
+                 plans.end());
+}
+
+// ---- transport ------------------------------------------------------------------------------------------
+
+void Engine::play (int countInBars)
+{
+    pendingCountIn.store (juce::jlimit (0, 8, countInBars));
+    pendingCommand.store (1);
+}
+
+void Engine::stop()
+{
+    pendingCommand.store (2);
+}
+
+void Engine::setPosition (std::int64_t sample)
+{
+    pendingSeek.store (std::max<std::int64_t> (0, sample));
+}
+
+// ---- audio thread ---------------------------------------------------------------------------------------
+
+void Engine::switchPlanIfNew() noexcept
+{
+    auto* candidate = nextPlan.load();
+    if (candidate == current)
+        return;
+
+    tryingPlan.store (candidate);
+    if (nextPlan.load() == candidate)
+    {
+        current = candidate;
+        inUsePlan.store (candidate);
+        if (current != nullptr)
+            for (const auto& tp : current->tracks)
+                tp.processor->adoptPlan (tp, pos, playing);
+    }
+    tryingPlan.store (nullptr);
+}
+
+void Engine::releaseAllTracks() noexcept
+{
+    if (current != nullptr)
+        for (const auto& tp : current->tracks)
+            tp.processor->releaseAll();
+}
+
+void Engine::jumpAll (std::int64_t newPosition) noexcept
+{
+    pos = newPosition;
+    if (current != nullptr)
+        for (const auto& tp : current->tracks)
+            tp.processor->jumpTo (tp, pos);
+}
+
+void Engine::handleCommands() noexcept
+{
+    const auto seek = pendingSeek.exchange (-1);
+    if (seek >= 0)
+    {
+        if (playing)
+            jumpAll (seek);
+        else
+        {
+            pos = seek;
+            releaseAllTracks();
+        }
+    }
+
+    const int command = pendingCommand.exchange (0);
+    if (command == 1 && ! playing && countInLeft == 0)
+    {
+        const int bars = pendingCountIn.exchange (0);
+        if (bars > 0 && current != nullptr)
+        {
+            countInLeft = (std::int64_t) std::llround (bars * current->tempo.samplesPerTick (sr) * (double) current->tempo.ticksPerBar());
+            countInDone = 0;
+        }
+        else
+        {
+            playing = true;
+            jumpAll (pos);
+        }
+    }
+    else if (command == 2)
+    {
+        playing = false;
+        countInLeft = 0;
+        releaseAllTracks();
+    }
+}
+
+void Engine::renderTracks (int offset, std::int64_t songPos, int length, bool isPlaying) noexcept
+{
+    if (current == nullptr || length <= 0)
+        return;
+    for (const auto& tp : current->tracks)
+    {
+        if (isPlaying)
+            tp.processor->renderPlaying (tp, songPos, offset, length);
+        else
+            tp.processor->renderStopped (offset, length);
+    }
+}
+
+void Engine::addBeatClicks (int offset, std::int64_t from, std::int64_t to) noexcept
+{
+    // Beats are counted from `from`'s timeline: song samples while playing, count-in samples otherwise.
+    if (current == nullptr || to <= from)
+        return;
+    const auto& tempo = current->tempo;
+    const Tick beat = tempo.ticksPerBeat();
+    Tick k = std::max<Tick> (0, (Tick) std::floor ((double) from / (tempo.samplesPerTick (sr) * (double) beat)) - 1);
+    for (;; ++k)
+    {
+        const auto s = tempo.ticksToSamples (k * beat, sr);
+        if (s >= to)
+            break;
+        if (s >= from && numClicks < (int) clicks.size())
+            clicks[(size_t) numClicks++] = { offset + (int) (s - from), (k % tempo.meter().num) == 0 };
+    }
+}
+
+void Engine::processBlock (float* left, float* right, int n) noexcept
+{
+    switchPlanIfNew();
+    handleCommands();
+
+    for (auto* bus : { &mainBus, &reverbBus, &echoBus })
+        bus->clear (0, n);
+    numClicks = 0;
+
+    if (current == nullptr)
+    {
+        juce::FloatVectorOperations::clear (left, n);
+        juce::FloatVectorOperations::clear (right, n);
+        return;
+    }
+
+    for (const auto& tp : current->tracks)
+        tp.processor->beginBlock (n);
+
+    int done = 0;
+
+    // Count-in: clicks, the transport stays where it is.
+    if (countInLeft > 0)
+    {
+        const int m = (int) std::min<std::int64_t> (countInLeft, n);
+        addBeatClicks (0, countInDone, countInDone + m);
+        renderTracks (0, pos, m, false);
+        countInLeft -= m;
+        countInDone += m;
+        done = m;
+        if (countInLeft == 0)
+        {
+            playing = true;
+            jumpAll (pos);
+        }
+    }
+
+    while (done < n)
+    {
+        if (! playing)
+        {
+            renderTracks (done, pos, n - done, false);
+            break;
+        }
+
+        auto length = (std::int64_t) (n - done);
+        bool wrap = false;
+        if (current->loopOn && pos < current->loopEnd && pos + length >= current->loopEnd)
+        {
+            length = current->loopEnd - pos;
+            wrap = true;
+        }
+
+        if (length > 0)
+        {
+            renderTracks (done, pos, (int) length, true);
+            if (metronomeOn.load())
+                addBeatClicks (done, pos, pos + length);
+            done += (int) length;
+            pos += length;
+        }
+
+        if (wrap)
+            jumpAll (current->loopStart);
+    }
+
+    // Mix: members into groups, groups and ungrouped tracks into main, sends into the buses.
+    const int delaySamples = (int) std::llround (current->tempo.ticksToSamplesExact ((double) kTicksPerQuarter / 2.0, sr));
+    for (size_t i = 0; i < current->tracks.size(); ++i)
+    {
+        const auto& tp = current->tracks[i];
+        TrackProcessor::Outputs out { mainBus.getWritePointer (0), mainBus.getWritePointer (1),
+                                      reverbBus.getWritePointer (0), reverbBus.getWritePointer (1),
+                                      echoBus.getWritePointer (0), echoBus.getWritePointer (1) };
+        if (tp.output >= 0)
+        {
+            auto* group = current->tracks[(size_t) tp.output].processor.get();
+            out.left = group->left();
+            out.right = group->right();
+        }
+        tp.processor->finish (n, delaySamples, out);
+    }
+
+    reverb.process (reverbBus.getWritePointer (0), reverbBus.getWritePointer (1), n);
+    const int echoDelay = (int) std::llround (current->tempo.ticksToSamplesExact (kTicksPerQuarter * 0.75, sr));
+    echo.process (echoBus.getWritePointer (0), echoBus.getWritePointer (1), n, echoDelay);
+    mainBus.addFrom (0, 0, reverbBus, 0, 0, n, reverbReturn.load());
+    mainBus.addFrom (1, 0, reverbBus, 1, 0, n, reverbReturn.load());
+    mainBus.addFrom (0, 0, echoBus, 0, 0, n, echoReturn.load());
+    mainBus.addFrom (1, 0, echoBus, 1, 0, n, echoReturn.load());
+
+    // Clicks go straight to the output.
+    int clickFrom = 0;
+    for (int c = 0; c <= numClicks; ++c)
+    {
+        const int clickTo = c < numClicks ? clicks[(size_t) c].offset : n;
+        click.render (mainBus.getWritePointer (0) + clickFrom, mainBus.getWritePointer (1) + clickFrom, clickTo - clickFrom);
+        if (c < numClicks)
+            click.trigger (clicks[(size_t) c].accent, sr);
+        clickFrom = clickTo;
+    }
+
+    juce::FloatVectorOperations::copy (left, mainBus.getReadPointer (0), n);
+    juce::FloatVectorOperations::copy (right, mainBus.getReadPointer (1), n);
+}
+
+void Engine::process (float* const* outputs, int numOutputs, int numSamples) noexcept
+{
+    float* left = numOutputs > 0 ? outputs[0] : nullptr;
+    float* right = numOutputs > 1 ? outputs[1] : nullptr;
+
+    int done = 0;
+    while (done < numSamples)
+    {
+        const int n = juce::jmin (maxBlock, numSamples - done);
+        if (left != nullptr && right != nullptr)
+            processBlock (left + done, right + done, n);
+        else if (left != nullptr)
+        {
+            processBlock (left + done, left + done, n);   // mono out: right overwrites left with its own copy
+        }
+        done += n;
+    }
+
+    for (int ch = 2; ch < numOutputs; ++ch)
+        if (outputs[ch] != nullptr)
+            juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+
+    playingNow.store (playing);
+    countingInNow.store (countInLeft > 0);
+    positionNow.store (pos);
+}
+
+void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs,
+                                               int numOutputs, int numSamples, const juce::AudioIODeviceCallbackContext&)
+{
+    juce::ignoreUnused (inputs, numInputs);
+    process (outputs, numOutputs, numSamples);
+}
+
+void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
+{
+    if (device != nullptr && (device->getCurrentSampleRate() != sr || device->getCurrentBufferSizeSamples() > maxBlock))
+        prepare (device->getCurrentSampleRate(), juce::jmax (512, device->getCurrentBufferSizeSamples()));
+}
+
+std::vector<TrackProcessor::VoiceInfo> Engine::voicesOf (const juce::String& trackId) const
+{
+    if (auto p = registry.find (trackId))
+        return p->voiceSnapshot();
+    return {};
+}
+} // namespace take

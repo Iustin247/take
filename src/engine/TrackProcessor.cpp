@@ -1,0 +1,361 @@
+#include "engine/TrackProcessor.h"
+#include "assets/AssetPool.h"
+
+#include <algorithm>
+
+namespace take
+{
+// ---- Plan helpers ---------------------------------------------------------------------------------------
+
+const NoteEvent* TrackPlan::findNote (std::uint64_t uid) const noexcept
+{
+    const auto it = std::lower_bound (notesByUid.begin(), notesByUid.end(), uid,
+                                      [this] (std::uint32_t index, std::uint64_t u) { return notes[index].uid < u; });
+    if (it != notesByUid.end() && notes[*it].uid == uid)
+        return &notes[*it];
+    return nullptr;
+}
+
+std::vector<bool> computeAudible (const std::vector<MixFlags>& tracks)
+{
+    auto find = [&] (const juce::String& id) -> const MixFlags*
+    {
+        for (const auto& t : tracks)
+            if (t.id == id)
+                return &t;
+        return nullptr;
+    };
+
+    bool anySolo = false;
+    for (const auto& t : tracks)
+        anySolo = anySolo || t.solo;
+
+    std::vector<bool> audible;
+    audible.reserve (tracks.size());
+    for (const auto& t : tracks)
+    {
+        const auto* group = t.group.isNotEmpty() ? find (t.group) : nullptr;
+        if (group != nullptr && ! group->isGroup)
+            group = nullptr;
+
+        const bool muted = t.mute || (group != nullptr && group->mute);
+        bool soloed = t.solo || (group != nullptr && group->solo);
+        if (t.isGroup && ! soloed)
+            for (const auto& other : tracks)
+                if (other.group == t.id && other.solo)
+                    soloed = true;
+
+        audible.push_back (! muted && (! anySolo || soloed));
+    }
+    return audible;
+}
+
+// ---- TrackProcessor -------------------------------------------------------------------------------------
+
+TrackProcessor::TrackProcessor (double sampleRate, int maxBlockSize)
+    : sr (sampleRate), buffer (2, juce::jmax (1, maxBlockSize))
+{
+    buffer.clear();
+    eq.prepare (sr);
+    comp.prepare (sr);
+    for (auto& v : params)
+        v = defaultPatchParams();
+    for (auto* s : { &gainSmooth, &panSmooth, &reverbSmooth, &echoSmooth })
+        s->setTime (0.01, sr);
+    gainSmooth.current = 1.0f;
+}
+
+void TrackProcessor::ensureDelayMemory()
+{
+    if (delayStorage == nullptr)
+    {
+        delayStorage = std::make_unique<DelayMemory> ((int) (sr * 2.0) + 1);
+        delayMemory.store (delayStorage.get());
+    }
+}
+
+void TrackProcessor::beginBlock (int numSamples) noexcept
+{
+    buffer.clear (0, numSamples);
+}
+
+bool TrackProcessor::isSounding (std::uint64_t uid) const noexcept
+{
+    for (const auto& v : voices)
+        if (v.isActive() && ! v.isReleased() && v.uid() == uid)
+            return true;
+    return false;
+}
+
+Voice& TrackProcessor::freeVoice() noexcept
+{
+    for (auto& v : voices)
+        if (! v.isActive())
+            return v;
+
+    // Steal the quietest released voice, else the oldest.
+    Voice* best = nullptr;
+    for (auto& v : voices)
+        if (v.isReleased() && (best == nullptr || v.loudness() < best->loudness()))
+            best = &v;
+    if (best != nullptr)
+        return *best;
+
+    best = &voices[0];
+    for (auto& v : voices)
+        if (v.age() > best->age())
+            best = &v;
+    return *best;
+}
+
+void TrackProcessor::startNote (const NoteEvent& e, std::int64_t position) noexcept
+{
+    juce::ignoreUnused (position);
+    Voice::Start s;
+    s.params = &params[(size_t) juce::jlimit (0, kMaxRows - 1, e.row)];
+    s.pitch = e.pitch;
+    s.velocity = e.velocity;
+    s.uid = e.uid;
+    s.row = e.row;
+    s.glideFrom = lastPitch;
+    s.endSample = e.end;
+    freeVoice().start (s, sr);
+    lastPitch = e.pitch;
+}
+
+void TrackProcessor::chase (const TrackPlan& plan, std::int64_t position) noexcept
+{
+    const auto& notes = plan.notes;
+    cursor = (size_t) (std::lower_bound (notes.begin(), notes.end(), position,
+                                         [] (const NoteEvent& e, std::int64_t p) { return e.start < p; })
+                       - notes.begin());
+
+    // Notes that started before the playhead and are still going.
+    const auto earliest = position - plan.longestNote;
+    for (size_t i = cursor; i-- > 0;)
+    {
+        const auto& e = notes[i];
+        if (e.start < earliest)
+            break;
+        if (e.end > position && ! isSounding (e.uid))
+            startNote (e, position);
+    }
+}
+
+void TrackProcessor::adoptPlan (const TrackPlan& plan, std::int64_t position, bool playing) noexcept
+{
+    params = plan.params;
+
+    if (! playing)
+        return;
+
+    for (auto& v : voices)
+    {
+        if (! v.isActive() || v.isReleased() || v.isOneShot())
+            continue;
+        const auto* e = plan.findNote (v.uid());
+        if (e == nullptr || e->start > position || e->end <= position)
+            v.release();
+        else
+            v.setEndSample (e->end);
+    }
+
+    chase (plan, position);
+}
+
+void TrackProcessor::jumpTo (const TrackPlan& plan, std::int64_t position) noexcept
+{
+    releaseAll();
+    chase (plan, position);
+}
+
+void TrackProcessor::releaseAll() noexcept
+{
+    for (auto& v : voices)
+        v.release();
+}
+
+void TrackProcessor::renderVoices (int offset, int length) noexcept
+{
+    if (length <= 0)
+        return;
+    float* l = buffer.getWritePointer (0) + offset;
+    float* r = buffer.getWritePointer (1) + offset;
+    for (auto& v : voices)
+        if (v.isActive())
+            v.render (l, r, length);
+}
+
+void TrackProcessor::renderStopped (int offset, int length) noexcept
+{
+    renderVoices (offset, length);
+}
+
+void TrackProcessor::renderPlaying (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept
+{
+    if (plan.kind == TrackKind::Audio)
+    {
+        renderAudio (plan, position, offset, length);
+        return;
+    }
+    if (plan.kind == TrackKind::Group)
+        return;
+
+    const auto& notes = plan.notes;
+    const std::int64_t end = position + length;
+    std::int64_t now = position;
+
+    while (now < end)
+    {
+        for (auto& v : voices)
+            if (v.isActive() && ! v.isReleased() && ! v.isOneShot() && v.endSample() <= now)
+                v.release();
+
+        while (cursor < notes.size() && notes[cursor].start <= now)
+            startNote (notes[cursor++], now);
+
+        std::int64_t next = end;
+        if (cursor < notes.size())
+            next = std::min (next, notes[cursor].start);
+        for (const auto& v : voices)
+            if (v.isActive() && ! v.isReleased() && ! v.isOneShot())
+                next = std::min (next, std::max (v.endSample(), now + 1));
+
+        renderVoices (offset + (int) (now - position), (int) (next - now));
+        now = next;
+    }
+}
+
+void TrackProcessor::renderAudio (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept
+{
+    float* l = buffer.getWritePointer (0) + offset;
+    float* r = buffer.getWritePointer (1) + offset;
+    const std::int64_t end = position + length;
+
+    for (const auto& region : plan.audio)
+    {
+        if (region.end <= position || region.start >= end || region.asset == nullptr)
+            continue;
+
+        const auto from = std::max (position, region.start);
+        const auto to = std::min (end, region.end);
+        const auto* asset = region.asset;
+        const bool stereo = asset->numChannels() > 1;
+
+        for (auto s = from; s < to; ++s)
+        {
+            const auto rel = s - region.start;
+            const double src = region.sourceStart + (double) rel * region.ratio;
+            const float g = region.gain
+                          * (float) regionFadeGain ((double) rel / sr, region.lengthSeconds,
+                                                    region.fadeIn, region.fadeInCurve, region.fadeOut, region.fadeOutCurve);
+            const auto i = (int) (s - position);
+            const float a = asset->sampleAt (0, src) * g;
+            l[i] += a;
+            r[i] += stereo ? asset->sampleAt (1, src) * g : a;
+        }
+    }
+}
+
+void TrackProcessor::finish (int n, int delaySamples, const Outputs& out) noexcept
+{
+    float* l = buffer.getWritePointer (0);
+    float* r = buffer.getWritePointer (1);
+
+    eq.setGains (settings.eqLow.load(), settings.eqMid.load(), settings.eqHigh.load());
+    eq.process (l, r, n);
+
+    if (settings.compOn.load())
+        comp.process (l, r, n, settings.compThresh.load());
+
+    const float mix = settings.delayMix.load();
+    if (auto* memory = delayMemory.load(); memory != nullptr && mix > 0.0f)
+        delay.process (*memory, l, r, n, delaySamples, mix, settings.delayFb.load());
+
+    const float gainTarget = settings.audible.load() ? dsp::dbToGain (juce::jlimit (-120.0f, 12.0f, settings.gainDb.load())) : 0.0f;
+    const float panTarget = settings.pan.load();
+    const float revTarget = juce::jlimit (0.0f, 1.0f, settings.reverbSend.load());
+    const float echoTarget = juce::jlimit (0.0f, 1.0f, settings.echoSend.load());
+
+    if (! smoothersStarted)
+    {
+        gainSmooth.current = gainTarget;
+        panSmooth.current = panTarget;
+        reverbSmooth.current = revTarget;
+        echoSmooth.current = echoTarget;
+        smoothersStarted = true;
+    }
+
+    float peakL = 0.0f, peakR = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = gainSmooth.next (gainTarget);
+        const float p = panSmooth.next (panTarget);
+        if (std::abs (p - panUsed) > 1.0e-5f)
+        {
+            dsp::panGains (p, panL, panR);
+            panUsed = p;
+        }
+        const float lo = l[i] * g * panL;
+        const float ro = r[i] * g * panR;
+        out.left[i] += lo;
+        out.right[i] += ro;
+
+        const float rs = reverbSmooth.next (revTarget);
+        const float es = echoSmooth.next (echoTarget);
+        out.reverbLeft[i] += lo * rs;
+        out.reverbRight[i] += ro * rs;
+        out.echoLeft[i] += lo * es;
+        out.echoRight[i] += ro * es;
+
+        peakL = std::max (peakL, std::abs (lo));
+        peakR = std::max (peakR, std::abs (ro));
+    }
+    peakLeft.store (peakL);
+    peakRight.store (peakR);
+}
+
+std::vector<TrackProcessor::VoiceInfo> TrackProcessor::voiceSnapshot() const
+{
+    std::vector<VoiceInfo> result;
+    for (const auto& v : voices)
+        if (v.isActive())
+            result.push_back ({ v.uid(), v.isReleased(), v.age() });
+    return result;
+}
+
+// ---- ProcessorRegistry ----------------------------------------------------------------------------------
+
+void ProcessorRegistry::prepare (double sampleRate, int maxBlockSize)
+{
+    if (sampleRate != sr || maxBlockSize != maxBlock)
+        processors.clear();
+    sr = sampleRate;
+    maxBlock = maxBlockSize;
+}
+
+std::shared_ptr<TrackProcessor> ProcessorRegistry::get (const juce::String& trackId)
+{
+    auto& slot = processors[trackId];
+    if (slot == nullptr)
+        slot = std::make_shared<TrackProcessor> (sr, maxBlock);
+    return slot;
+}
+
+std::shared_ptr<TrackProcessor> ProcessorRegistry::find (const juce::String& trackId) const
+{
+    const auto it = processors.find (trackId);
+    return it != processors.end() ? it->second : nullptr;
+}
+
+void ProcessorRegistry::retainOnly (const juce::StringArray& trackIds)
+{
+    for (auto it = processors.begin(); it != processors.end();)
+    {
+        if (trackIds.contains (it->first))
+            ++it;
+        else
+            it = processors.erase (it);
+    }
+}
+} // namespace take

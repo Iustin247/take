@@ -42,6 +42,7 @@ TAKE_ID (SNAPSHOTS)
 TAKE_ID (SNAPSHOT)
 TAKE_ID (COMMENTS)
 TAKE_ID (COMMENT)
+TAKE_ID (RECIPE)        // inside an ASSET: how the app renders demo material
 
 // ---- Shared ----------------------------------------------------------------------------------------
 TAKE_ID (id)
@@ -163,6 +164,11 @@ TAKE_ID (channels)
 TAKE_ID (sampleRate)
 TAKE_ID (samples)        // length in samples
 TAKE_ID (demo)           // true for demo material rendered by the app
+
+// ---- RECIPE (demo recordings) ----------------------------------------------------------------------
+// RECIPE {kind ("kit" | "pluck" | "voice") seed peakDb lengthBars} > NOTE {p t d v}
+TAKE_ID (seed)
+TAKE_ID (peakDb)
 
 // ---- PATTERN ---------------------------------------------------------------------------------------
 TAKE_ID (s0)

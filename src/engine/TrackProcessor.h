@@ -1,0 +1,128 @@
+#pragma once
+
+#include "engine/Effects.h"
+#include "engine/RenderPlan.h"
+#include "engine/Synth.h"
+
+#include <atomic>
+#include <map>
+
+namespace take
+{
+// Mixer settings, written by the message thread and read by the audio thread (spec section 4).
+struct TrackSettings
+{
+    std::atomic<float> gainDb { 0.0f };
+    std::atomic<float> pan { 0.0f };
+    std::atomic<bool> audible { true };
+    std::atomic<float> eqLow { 0.0f }, eqMid { 0.0f }, eqHigh { 0.0f };
+    std::atomic<bool> compOn { false };
+    std::atomic<float> compThresh { -18.0f };
+    std::atomic<float> delayMix { 0.0f }, delayFb { 0.35f };
+    std::atomic<float> reverbSend { 0.0f }, echoSend { 0.0f };
+};
+
+// One track's sound: its voices, effects and level. Cached by track id, so voices carry on when a new
+// plan arrives. Made on the message thread; after that only the audio thread touches its state.
+class TrackProcessor
+{
+public:
+    static constexpr int maxVoices = 32;
+
+    TrackProcessor (double sampleRate, int maxBlockSize);
+
+    TrackSettings settings;
+
+    // ---- message thread
+    // Makes the tempo delay's memory the first time the delay is turned up.
+    void ensureDelayMemory();
+
+    // ---- audio thread
+    void beginBlock (int numSamples) noexcept;
+
+    // A new plan arrived. While playing: keep notes that still exist and span the playhead,
+    // release the rest, start notes that now span the playhead.
+    void adoptPlan (const TrackPlan& plan, std::int64_t position, bool playing) noexcept;
+
+    // After a jump (seek, loop wrap, start of playback): release everything, then start the notes
+    // that span the new position.
+    void jumpTo (const TrackPlan& plan, std::int64_t position) noexcept;
+
+    void releaseAll() noexcept;
+
+    // Renders this track's instrument or audio for song samples [position, position + length) into
+    // its buffer at offset.
+    void renderPlaying (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept;
+
+    // Transport stopped: only voices ringing out.
+    void renderStopped (int offset, int length) noexcept;
+
+    struct Outputs
+    {
+        float* left;
+        float* right;
+        float* reverbLeft;
+        float* reverbRight;
+        float* echoLeft;
+        float* echoRight;
+    };
+
+    // Runs EQ, compressor, delay, level and pan over the block and adds the result to the outputs.
+    void finish (int numSamples, int delaySamples, const Outputs& out) noexcept;
+
+    float* left() noexcept { return buffer.getWritePointer (0); }
+    float* right() noexcept { return buffer.getWritePointer (1); }
+
+    // Meters: the block peak after the fader, read by the UI.
+    std::atomic<float> peakLeft { 0.0f }, peakRight { 0.0f };
+
+    // ---- tests (not real-time)
+    struct VoiceInfo
+    {
+        std::uint64_t uid;
+        bool released;
+        std::int64_t age;
+    };
+    std::vector<VoiceInfo> voiceSnapshot() const;
+
+private:
+    void startNote (const NoteEvent& e, std::int64_t position) noexcept;
+    void renderVoices (int offset, int length) noexcept;
+    void renderAudio (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept;
+    Voice& freeVoice() noexcept;
+    bool isSounding (std::uint64_t uid) const noexcept;
+    void chase (const TrackPlan& plan, std::int64_t position) noexcept;
+
+    double sr;
+    juce::AudioBuffer<float> buffer;
+    std::array<Voice, maxVoices> voices;
+    std::array<PatchParams, kMaxRows> params {};
+    size_t cursor = 0;
+    float lastPitch = -1.0f;
+
+    Eq3 eq;
+    Compressor comp;
+    TempoDelay delay;
+    std::unique_ptr<DelayMemory> delayStorage;        // owned on the message thread
+    std::atomic<DelayMemory*> delayMemory { nullptr };
+
+    dsp::Smoothed gainSmooth, panSmooth, reverbSmooth, echoSmooth;
+    float panUsed = 2.0f, panL = 1.0f, panR = 1.0f;
+    bool smoothersStarted = false;
+};
+
+// Processors by track id. Message thread only.
+class ProcessorRegistry
+{
+public:
+    void prepare (double sampleRate, int maxBlockSize);
+    std::shared_ptr<TrackProcessor> get (const juce::String& trackId);       // makes one if needed
+    std::shared_ptr<TrackProcessor> find (const juce::String& trackId) const;
+    void retainOnly (const juce::StringArray& trackIds);
+
+private:
+    std::map<juce::String, std::shared_ptr<TrackProcessor>> processors;
+    double sr = 48000.0;
+    int maxBlock = 512;
+};
+} // namespace take
