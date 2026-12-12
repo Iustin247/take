@@ -1,5 +1,6 @@
 #include "ui/panes/LowerPane.h"
 #include "ui/editors/TakeFolder.h"
+#include "ui/panes/LiveGrid.h"
 #include "ui/panes/SmartControls.h"
 #include "ui/panes/SoundDesigner.h"
 
@@ -14,7 +15,7 @@ LowerPaneView::LowerPaneView (Session& s)
     title.buildMenu = [this]
     {
         juce::PopupMenu m;
-        for (auto pane : { LowerPane::Editor, LowerPane::Takes, LowerPane::Mixer, LowerPane::Smart, LowerPane::Sound })
+        for (auto pane : { LowerPane::Editor, LowerPane::Takes, LowerPane::Mixer, LowerPane::Smart, LowerPane::Grid, LowerPane::Sound })
             m.addItem (Session::lowerPaneName (pane), true, session.lowerPane() == pane, [this, pane] { session.setLowerPane (pane); });
         return m;
     };
@@ -42,6 +43,8 @@ void LowerPaneView::refresh()
         key = "smart";
     else if (pane == LowerPane::Sound)
         key = "sound";
+    else if (pane == LowerPane::Grid)
+        key = "grid";
     else if (pane == LowerPane::Takes)
     {
         const auto& sel = session.selectedRegions();
@@ -94,6 +97,8 @@ void LowerPaneView::refresh()
         body = std::make_unique<SmartControlsView> (session);
     else if (key == "sound")
         body = std::make_unique<SoundDesigner> (session);
+    else if (key == "grid")
+        body = std::make_unique<LiveGrid> (session);
     else if (key.startsWith ("audio:"))
         body = std::make_unique<AudioEditor> (session, regionId);
     else if (key.startsWith ("notes:"))

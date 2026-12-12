@@ -50,12 +50,24 @@ Inspector::~Inspector()
     session.removeListener (this);
 }
 
+// What the track section's controls depend on: its plugins and its sampler.
+juce::String Inspector::structureOf (const juce::ValueTree& track) const
+{
+    juce::String key;
+    for (const auto& insert : track.getChildWithName (ids::INSERTS))
+        key << insert.getProperty (ids::id).toString() << insert.getProperty (ids::fx).toString() << plugins::numControls (insert) << ";";
+    const auto sampler = track.getChildWithName (ids::SAMPLER);
+    key << (sampler.isValid() ? "sampler:" + sampler.getProperty (ids::smode).toString() : juce::String());
+    return key;
+}
+
 void Inspector::documentChanged()
 {
     // Rebuild when the selected things went away or changed kind; otherwise just refresh values.
     const auto region = doc::findById (session.root(), regionShown);
     const auto track = doc::findById (session.root(), trackShown);
-    if ((regionShown.isNotEmpty() && ! region.isValid()) || (trackShown.isNotEmpty() && ! track.isValid()))
+    if ((regionShown.isNotEmpty() && ! region.isValid()) || (trackShown.isNotEmpty() && ! track.isValid())
+        || (track.isValid() && structureOf (track) != structureShown))
     {
         rebuild();
         return;
@@ -165,6 +177,7 @@ void Inspector::rebuild()
     auto track = region.isValid() ? doc::trackOf (region) : doc::findById (session.root(), session.selectedTrack());
     regionShown = region.isValid() ? sel[0] : juce::String();
     trackShown = track.isValid() ? track.getProperty (ids::id).toString() : juce::String();
+    structureShown = track.isValid() ? structureOf (track) : juce::String();
 
     // ---- Region
     if (region.isValid())
@@ -442,7 +455,7 @@ void Inspector::rebuild()
             }
         }
         if (number < kMaxInserts)
-            addDropdown ("Add plugin", [] { return juce::String(); }, [this, track] { return pluginmenus::addMenu (session, track); });
+            addDropdown ({}, [] { return juce::String ("Add plugin"); }, [this, track] { return pluginmenus::addMenu (session, track); });
     }
 
     if (! region.isValid() && ! track.isValid())

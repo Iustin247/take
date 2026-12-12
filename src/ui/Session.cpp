@@ -1,5 +1,6 @@
 #include "ui/Session.h"
 #include "core/Paths.h"
+#include "core/RegionEdits.h"
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
 #include "engine/Dsp.h"
@@ -347,6 +348,77 @@ juce::String Session::lowerPaneName (LowerPane pane)
     return {};
 }
 
+std::vector<Session::Workspace> Session::builtInWorkspaces()
+{
+    return {
+        { "Arrange", false, false, false, LowerPane::None, 268, 330 },
+        { "Record", true, false, false, LowerPane::Takes, 268, 300 },
+        { "Edit", true, false, false, LowerPane::Editor, 268, 380 },
+        { "Mix", false, false, false, LowerPane::Mixer, 268, 420 },
+        { "Produce", true, false, true, LowerPane::Smart, 268, 260 },
+    };
+}
+
+juce::String Session::lowerPaneKey (LowerPane pane)
+{
+    switch (pane)
+    {
+        case LowerPane::Editor: return "editor";
+        case LowerPane::Mixer: return "mixer";
+        case LowerPane::Takes: return "takes";
+        case LowerPane::Smart: return "smart";
+        case LowerPane::Grid: return "grid";
+        case LowerPane::Sound: return "sound";
+        case LowerPane::None: break;
+    }
+    return "none";
+}
+
+LowerPane Session::lowerPaneFromKey (const juce::String& key)
+{
+    for (auto pane : { LowerPane::Editor, LowerPane::Mixer, LowerPane::Takes, LowerPane::Smart, LowerPane::Grid, LowerPane::Sound })
+        if (lowerPaneKey (pane) == key)
+            return pane;
+    return LowerPane::None;
+}
+
+void Session::applyWorkspace (const Workspace& w)
+{
+    inspector = w.inspector;
+    inspectorRight = w.inspectorRight;
+    library = w.library;
+    lower = w.lower;
+    inspectorW = juce::jlimit (220, 420, w.inspectorWidth);
+    lowerH = juce::jlimit (160, 2000, w.lowerHeight);
+    workspace = w.name;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+    setStatus ("Workspace: " + w.name + ".");
+}
+
+Session::Workspace Session::currentLayout (const juce::String& name) const
+{
+    return { name, inspector, inspectorRight, library, lower, inspectorW, lowerH };
+}
+
+void Session::saveWorkspace (const juce::String& name)
+{
+    const auto clean = name.trim().substring (0, 30);
+    if (clean.isEmpty())
+        return;
+    removeWorkspace (clean);
+    ownWorkspaces.push_back (currentLayout (clean));
+    workspace = clean;
+    savePrefs();
+    setStatus ("Saved the layout as the workspace \"" + clean + "\".");
+}
+
+void Session::removeWorkspace (const juce::String& name)
+{
+    ownWorkspaces.erase (std::remove_if (ownWorkspaces.begin(), ownWorkspaces.end(), [&] (const Workspace& w) { return w.name == name; }),
+                         ownWorkspaces.end());
+    savePrefs();
+}
+
 void Session::setPaneSizes (int inspectorWidth, int lowerHeight)
 {
     inspectorW = juce::jlimit (220, 420, inspectorWidth);
@@ -386,6 +458,7 @@ void Session::stop()
         stopHearing();
         return;
     }
+    stopAllCells();
     if (isPlaying())
         stoppedAt = playhead();
     audioEngine.stop();
@@ -653,6 +726,189 @@ void Session::stopHearing()
     listeners.call ([] (Listener& l) { l.transportMoved(); });
 }
 
+// ---- the live grid ---------------------------------------------------------------------------------------
+
+namespace
+{
+    // The cell node, its track, and its index among the track's cells.
+    struct CellRef
+    {
+        juce::ValueTree cell, track;
+        int index = -1;
+    };
+
+    CellRef findCell (const juce::ValueTree& root, const juce::String& cellId)
+    {
+        CellRef ref;
+        ref.cell = doc::findById (root, cellId);
+        if (! ref.cell.hasType (ids::CLIP) || ! ref.cell.getParent().hasType (ids::CELLS))
+            return {};
+        ref.track = doc::trackOf (ref.cell);
+        int i = 0;
+        for (const auto& c : ref.cell.getParent())
+        {
+            if (c == ref.cell)
+                ref.index = i;
+            i += c.hasType (ids::CLIP) ? 1 : 0;
+        }
+        return ref;
+    }
+} // namespace
+
+std::int64_t Session::nextBarSample() const
+{
+    const auto t = tempo();
+    const double sr = audioEngine.sampleRate();
+    const auto bar = t.ticksToSamples (t.ticksPerBar(), sr);
+    const auto pos = audioEngine.position();
+    return ((pos + bar - 1) / bar) * bar;
+}
+
+void Session::toggleCell (const juce::String& cellId)
+{
+    const auto ref = findCell (root(), cellId);
+    if (ref.index < 0)
+        return;
+    flushPlan();
+    auto processor = audioEngine.processorOf (ref.track.getProperty (ids::id).toString());
+    if (processor == nullptr)
+        return;
+    const auto state = cellState (cellId);
+    if (state == CellState::Playing || state == CellState::Queued)
+    {
+        if (state == CellState::Queued)
+            processor->clearCell();
+        else
+            processor->stopCell (nextBarSample());
+        listeners.call ([] (Listener& l) { l.transportMoved(); });
+        return;
+    }
+    if (! isPlaying())
+    {
+        // Start from the bar the playhead is in, with the loop right away.
+        const Tick bar = tempo().ticksPerBar();
+        setPlayhead (gridLineAtOrBefore (stoppedAt, bar));
+        play();
+        processor->launchCell (ref.index, tempo().ticksToSamples (stoppedAt, audioEngine.sampleRate()));
+    }
+    else
+        processor->launchCell (ref.index, nextBarSample());
+    setStatus ("\"" + ref.cell.getProperty (ids::name).toString() + "\" starts on the next bar; "
+               + ref.track.getProperty (ids::name).toString() + "'s arrangement is silent while it plays.");
+    listeners.call ([] (Listener& l) { l.transportMoved(); });
+}
+
+void Session::launchScene (int scene)
+{
+    flushPlan();
+    if (! isPlaying())
+    {
+        setPlayhead (gridLineAtOrBefore (stoppedAt, tempo().ticksPerBar()));
+        play();
+    }
+    const auto at = isPlaying() && audioEngine.isPlaying() ? nextBarSample() : tempo().ticksToSamples (stoppedAt, audioEngine.sampleRate());
+    for (const auto& track : doc::container (root(), ids::TRACKS))
+    {
+        auto processor = audioEngine.processorOf (track.getProperty (ids::id).toString());
+        if (processor == nullptr)
+            continue;
+        int index = 0, found = -1;
+        for (const auto& c : track.getChildWithName (ids::CELLS))
+        {
+            if (! c.hasType (ids::CLIP))
+                continue;
+            if ((int) c.getProperty (ids::scene, 0) == scene && found < 0)
+                found = index;
+            ++index;
+        }
+        if (found >= 0)
+            processor->launchCell (found, at);
+        else if (processor->launchedCell() >= 0)
+            processor->stopCell (at);
+    }
+    setStatus ("Scene " + juce::String (scene + 1) + " starts on the next bar.");
+    listeners.call ([] (Listener& l) { l.transportMoved(); });
+}
+
+void Session::stopAllCells()
+{
+    for (const auto& track : doc::container (root(), ids::TRACKS))
+        if (auto processor = audioEngine.processorOf (track.getProperty (ids::id).toString()))
+            processor->clearCell();
+}
+
+Session::CellState Session::cellState (const juce::String& cellId) const
+{
+    const auto ref = findCell (proj->state(), cellId);
+    if (ref.index < 0)
+        return CellState::Off;
+    auto processor = audioEngine.processorOf (ref.track.getProperty (ids::id).toString());
+    if (processor == nullptr || processor->launchedCell() != ref.index)
+        return CellState::Off;
+    const auto pos = audioEngine.position();
+    if (pos < processor->cellStartSample())
+        return CellState::Queued;
+    return processor->cellStopSample() >= 0 ? CellState::Stopping : CellState::Playing;
+}
+
+double Session::cellProgress (const juce::String& cellId) const
+{
+    const auto ref = findCell (proj->state(), cellId);
+    auto processor = ref.index >= 0 ? audioEngine.processorOf (ref.track.getProperty (ids::id).toString()) : nullptr;
+    if (processor == nullptr || processor->launchedCell() != ref.index)
+        return 0.0;
+    const auto len = std::max<std::int64_t> (1, tempo().ticksToSamples (doc::getTick (ref.cell, ids::length), audioEngine.sampleRate()));
+    const auto since = audioEngine.position() - processor->cellStartSample();
+    return since < 0 ? 0.0 : (double) (since % len) / (double) len;
+}
+
+juce::String Session::addToGrid (const juce::String& regionId)
+{
+    const auto region = doc::findById (root(), regionId);
+    if (! region.hasType (ids::CLIP) || ! region.getParent().hasType (ids::CLIPS))
+        return {};
+    auto track = doc::trackOf (region);
+    if (doc::kindOf (track) == TrackKind::Group)
+        return {};
+    proj->beginGesture ("Add to the live grid");
+    auto cells = track.getOrCreateChildWithName (ids::CELLS, proj->um());
+    int scene = 0;
+    for (bool taken = true; taken && scene < 63; )
+    {
+        taken = false;
+        for (const auto& c : cells)
+            taken = taken || (int) c.getProperty (ids::scene, 0) == scene;
+        if (taken)
+            ++scene;
+    }
+    auto copy = edits::copyWithNewIds (*proj, region);
+    copy.setProperty (ids::start, 0, nullptr);
+    copy.setProperty (ids::scene, scene, nullptr);
+    cells.appendChild (copy, proj->um());
+    setStatus ("Put \"" + region.getProperty (ids::name).toString() + "\" in the live grid, scene " + juce::String (scene + 1) + ".");
+    return copy.getProperty (ids::id).toString();
+}
+
+int Session::copySceneToSong (int scene)
+{
+    const Tick at = gridLineAtOrBefore (playhead(), tempo().ticksPerBar());
+    proj->beginGesture ("Copy scene into the song");
+    int copied = 0;
+    for (auto track : doc::container (root(), ids::TRACKS))
+        for (const auto& c : track.getChildWithName (ids::CELLS))
+            if (c.hasType (ids::CLIP) && (int) c.getProperty (ids::scene, 0) == scene)
+            {
+                auto copy = edits::copyWithNewIds (*proj, c);
+                copy.removeProperty (ids::scene, nullptr);
+                copy.setProperty (ids::start, (juce::int64) at, nullptr);
+                track.getOrCreateChildWithName (ids::CLIPS, proj->um()).appendChild (copy, proj->um());
+                ++copied;
+            }
+    setStatus (copied > 0 ? "Copied scene " + juce::String (scene + 1) + " into the song at " + tempo().formatBarBeat (at) + "."
+                          : "Scene " + juce::String (scene + 1) + " is empty.");
+    return copied;
+}
+
 juce::String Session::deviceName() const
 {
     if (auto* device = devices.getCurrentAudioDevice())
@@ -740,6 +996,23 @@ void Session::loadPrefs()
         const double scale = obj->getProperty ("textScale");
         if (scale > 0.0)
             Theme::get().setTextScale ((float) scale);
+        if (auto* list = obj->getProperty ("workspaces").getArray())
+            for (const auto& item : *list)
+            {
+                if (! item.isObject() || ownWorkspaces.size() >= 20)
+                    continue;
+                Workspace w;
+                w.name = item.getProperty ("name", {}).toString().trim().substring (0, 30);
+                if (w.name.isEmpty())
+                    continue;
+                w.inspector = item.getProperty ("inspector", false);
+                w.inspectorRight = item.getProperty ("inspectorRight", false);
+                w.library = item.getProperty ("library", false);
+                w.lower = lowerPaneFromKey (item.getProperty ("lower", "none").toString());
+                w.inspectorWidth = juce::jlimit (220, 420, (int) item.getProperty ("inspectorWidth", 268));
+                w.lowerHeight = juce::jlimit (160, 2000, (int) item.getProperty ("lowerHeight", 330));
+                ownWorkspaces.push_back (w);
+            }
     }
 }
 
@@ -750,6 +1023,20 @@ void Session::savePrefs()
     auto* obj = new juce::DynamicObject();
     obj->setProperty ("theme", Theme::themeKey (Theme::get().name()));
     obj->setProperty ("textScale", Theme::get().textScale());
+    juce::Array<juce::var> list;
+    for (const auto& w : ownWorkspaces)
+    {
+        auto* item = new juce::DynamicObject();
+        item->setProperty ("name", w.name);
+        item->setProperty ("inspector", w.inspector);
+        item->setProperty ("inspectorRight", w.inspectorRight);
+        item->setProperty ("library", w.library);
+        item->setProperty ("lower", lowerPaneKey (w.lower));
+        item->setProperty ("inspectorWidth", w.inspectorWidth);
+        item->setProperty ("lowerHeight", w.lowerHeight);
+        list.add (juce::var (item));
+    }
+    obj->setProperty ("workspaces", list);
     const auto file = paths::uiPrefsFile();
     file.getParentDirectory().createDirectory();
     file.replaceWithText (juce::JSON::toString (juce::var (obj)));

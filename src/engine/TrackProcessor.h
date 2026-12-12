@@ -59,6 +59,16 @@ public:
 
     void releaseAll() noexcept;
 
+    // ---- the live grid (any thread). Launching is never saved.
+    // Plays plan.cells[index] from song sample `start` (the track's arrangement is silent meanwhile).
+    void launchCell (int index, std::int64_t start) noexcept { cellStop.store (-1); cellIndex.store (index); cellStart.store (start); }
+    // Stops at song sample `at` (audio stops right there); then the arrangement plays again.
+    void stopCell (std::int64_t at) noexcept { cellStop.store (at); }
+    void clearCell() noexcept { cellIndex.store (-1); cellStart.store (-1); cellStop.store (-1); }
+    int launchedCell() const noexcept { return cellIndex.load(); }
+    std::int64_t cellStartSample() const noexcept { return cellStart.load(); }
+    std::int64_t cellStopSample() const noexcept { return cellStop.load(); }
+
     // Renders this track's instrument or audio for song samples [position, position + length) into
     // its buffer at offset.
     void renderPlaying (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept;
@@ -99,6 +109,11 @@ private:
     void startNote (const NoteEvent& e, std::int64_t position) noexcept;
     void renderVoices (int offset, int length) noexcept;
     void renderAudio (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept;
+    void renderSegment (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept;
+    std::atomic<int> cellIndex { -1 };
+    std::atomic<std::int64_t> cellStart { -1 }, cellStop { -1 };
+    int activeCell = -1;                    // audio thread
+    std::int64_t activeStart = -1;
     Voice& freeVoice() noexcept;
     bool isSounding (std::uint64_t uid) const noexcept;
     void chase (const TrackPlan& plan, std::int64_t position) noexcept;

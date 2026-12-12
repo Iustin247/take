@@ -52,6 +52,7 @@ private:
     };
     std::vector<Row> rows;
     std::vector<std::pair<std::function<juce::String()>, DropdownButton*>> dropdownValues;
-    juce::String regionShown, trackShown;
+    juce::String regionShown, trackShown, structureShown;
+    juce::String structureOf (const juce::ValueTree& track) const;
 };
 } // namespace take::ui

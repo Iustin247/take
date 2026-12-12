@@ -88,6 +88,25 @@ public:
     int lowerHeight() const noexcept { return lowerH; }
     void setPaneSizes (int inspectorWidth, int lowerHeight);
 
+    // Workspaces (spec section 11): Arrange, Record, Edit, Mix, Produce (Alt+1 to 5), plus the user's own,
+    // kept in ~/.take/ui.json.
+    struct Workspace
+    {
+        juce::String name;
+        bool inspector = false, inspectorRight = false, library = false;
+        LowerPane lower = LowerPane::None;
+        int inspectorWidth = 268, lowerHeight = 330;
+    };
+    static std::vector<Workspace> builtInWorkspaces();
+    const std::vector<Workspace>& userWorkspaces() const noexcept { return ownWorkspaces; }
+    void applyWorkspace (const Workspace& w);
+    Workspace currentLayout (const juce::String& name) const;
+    void saveWorkspace (const juce::String& name);     // replaces one of the same name
+    void removeWorkspace (const juce::String& name);
+    juce::String workspaceName() const { return workspace; }
+    static juce::String lowerPaneKey (LowerPane pane);
+    static LowerPane lowerPaneFromKey (const juce::String& key);
+
     // Piano roll helpers
     bool scaleSnapOn() const noexcept { return scaleSnap; }
     void setScaleSnap (bool on);
@@ -130,6 +149,20 @@ public:
     void hearCopy (const juce::ValueTree& copy, Tick from);
     void stopHearing();
     bool isHearingCopy() const noexcept { return hearing; }
+
+    // ---- the live grid (spec section 6). Launching is never saved.
+    enum class CellState { Off, Queued, Playing, Stopping };
+    // Starts a loop on the next bar (starting the transport if needed), or stops it on the next bar.
+    void toggleCell (const juce::String& cellId);
+    void launchScene (int scene);
+    void stopAllCells();
+    CellState cellState (const juce::String& cellId) const;
+    double cellProgress (const juce::String& cellId) const;     // 0..1 through the loop while playing
+    // Copies a region into its track's grid (the first free scene). One undo step. Returns the cell's id.
+    juce::String addToGrid (const juce::String& regionId);
+    // Copies a scene's loops into the song at the playhead's bar. One undo step.
+    int copySceneToSong (int scene);
+    std::int64_t nextBarSample() const;
 
     // Advances the engine by hand when there is no audio device (self-test).
     void pumpAudio (int numSamples);
@@ -202,6 +235,8 @@ private:
     bool inspector = false, inspectorRight = false, scaleSnap = false, library = false;
     LowerPane lower = LowerPane::None;
     int inspectorW = 268, lowerH = 330;
+    std::vector<Workspace> ownWorkspaces;
+    juce::String workspace;
     ChordKind chord = ChordKind::Off;
     Tick stoppedAt = 0;
     std::int64_t lastPublishedPosition = -1;

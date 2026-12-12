@@ -316,7 +316,14 @@ juce::PopupMenu TopBar::takeMenu() const
 
 juce::PopupMenu TopBar::viewMenu() const
 {
-    return session.commands().menu ("View");
+    auto m = session.commands().menu ("View");
+    // The user's own workspaces.
+    juce::PopupMenu mine;
+    for (const auto& w : session.userWorkspaces())
+        mine.addItem (w.name, true, session.workspaceName() == w.name, [s = &session, w] { s->applyWorkspace (w); });
+    if (mine.getNumItems() > 0)
+        m.addSubMenu ("Your workspaces", mine);
+    return m;
 }
 
 void TopBar::refresh()

@@ -14,8 +14,8 @@ starting the next.
 | 3 | Theme, widgets, top bar, panes, arrangement, commands, screenshot mode, self-test | done |
 | 4 | Audio editor, piano roll, step sequencer, Inspector, Mixer, region menu | done |
 | 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | done |
-| 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | next |
-| 7 | MIDI keyboards, MIDI learn | |
+| 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | done |
+| 7 | MIDI keyboards, MIDI learn | next |
 | 8 | Built-in rules, popups, worker, local model, Gemini | |
 | 9 | Polish, docs, package | |
 
@@ -32,6 +32,7 @@ Start-Process C:\tk\b\Take.exe -ArgumentList "--selftest selftest.log" -Wait -Pa
 C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show window|arrangement|inspector|lower|palette|empty
                  [--inspector] [--lower editor|mixer|takes|none] [--region "Verse piano"] [--query text] [--text 1.3]
                  [--comp] [--comment text] [--punch] [--sheet workflow:<id>|snapshots|loudness|deliverables|recover]
+                 [--lower takes|smart|grid|sound] [--page 0-4] [--track name] [--plugins] [--automation] [--grid] [--library]
 ```
 
 - Take.exe is a GUI app: run the self-test with `Start-Process -Wait` (or `start /wait`) to get its exit code. It prints
@@ -79,6 +80,13 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
 - `src/ui`: `editors/TakeFolder` (lower pane "Takes"), `panes/Sheets` (cards over the window: workflow table, snapshots,
   loudness, deliverables, recover; long renders run in a `BackgroundJob` on copies of the song and its audio).
 - The device opens without inputs; arming or monitoring a track opens them (`Session::ensureInputs`).
+- `src/core`: `FxTable` (the 12 effects, racks, `layoutOf` flattens inserts into engine slots), `Automation` (lanes),
+  `SmartControls` (8 knobs; copies a shared sound first), `Sounds` (user sounds, Sound-page knobs, Randomize).
+- `src/engine`: `FxChain` (built on the message thread, handed over through `TrackProcessor::pendingChain`; values via
+  atomics), automation lanes and samplers in the plan (`AutoLanePlan`, `SamplerConfig`, copied into the processor so
+  voices never point into a plan), live grid cells as small plans (`TrackPlan::cells`; launch state is runtime only).
+- `src/ui/panes`: `PluginMenus`, `SmartControls`, `SoundDesigner`, `Library`, `LiveGrid`. Lower pane: Editor, Takes,
+  Mixer, Smart Controls, Live grid, Sound designer. Workspaces live in `Session` and `~/.take/ui.json`.
 - `src/app`: `Main` (JUCEApplication), `MainWindow`, `Screenshot` (`--screenshot`), `SelfTest` (`--selftest`).
 - `tests/`: Catch2. `tests/main.cpp` points the user folder (`~/.take`) at a temp folder.
 

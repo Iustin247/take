@@ -71,6 +71,7 @@ int runScreenshot (const juce::StringArray& args)
         else if (lowerArg == "takes") session.setLowerPane (ui::LowerPane::Takes);
         else if (lowerArg == "smart") session.setLowerPane (ui::LowerPane::Smart);
         else if (lowerArg == "sound") session.setLowerPane (ui::LowerPane::Sound);
+        else if (lowerArg == "grid") session.setLowerPane (ui::LowerPane::Grid);
         else if (lowerArg == "none") session.setLowerPane (ui::LowerPane::None);
         if (const auto regionName = argAfter (args, "--region"); regionName.isNotEmpty())
         {
@@ -112,6 +113,16 @@ int runScreenshot (const juce::StringArray& args)
             for (auto [b, v] : { std::pair { 4, -12.0 }, { 8, 0.0 }, { 12, 0.0 }, { 14, -30.0 } })
                 automation::addPoint (session.project(), track, "volume", b * bar, v);
             automation::show (session.project(), track, "volume");
+        }
+        if (args.contains ("--grid"))
+        {
+            // A few loops from the demo's regions, two scenes.
+            for (const auto* name : { "Groove", "Verse bass", "Verse piano", "Chorus drums", "Chorus bass", "Chorus guitar", "Chorus vocal" })
+                doc::forEach (session.root(), ids::CLIP, [&] (const juce::ValueTree& c)
+                {
+                    if (c.getParent().hasType (ids::CLIPS) && c.getProperty (ids::name).toString() == name)
+                        session.addToGrid (c.getProperty (ids::id).toString());
+                });
         }
         if (args.contains ("--punch"))
         {

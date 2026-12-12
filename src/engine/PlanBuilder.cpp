@@ -488,33 +488,58 @@ std::unique_ptr<RenderPlan> buildPlan (const juce::ValueTree& project, const Ass
         }
 
         // Regions
-        for (const auto& clip : track.getChildWithName (ids::CLIPS))
+        auto addRegion = [&] (const juce::ValueTree& clip, TrackPlan& target)
         {
             if (! clip.hasType (ids::CLIP) || (bool) clip.getProperty (ids::mute, false))
-                continue;
-
-            if (tp.kind == TrackKind::Audio)
-                addAudioRegion (clip, assets, tempo, sr, tp, *plan);
-            else if (tp.kind == TrackKind::Drums && clip.getProperty (ids::pattern).toString().isNotEmpty())
-                addPatternRegion (project, clip, tempo, sr, tp);
-            else if (tp.kind != TrackKind::Group)
-                addMidiRegion (clip, tempo, sr, tp);
-        }
-
-        std::stable_sort (tp.notes.begin(), tp.notes.end(),
-                          [] (const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
-        tp.notesByUid.resize (tp.notes.size());
-        for (size_t n = 0; n < tp.notes.size(); ++n)
+                return;
+            if (target.kind == TrackKind::Audio)
+                addAudioRegion (clip, assets, tempo, sr, target, *plan);
+            else if (target.kind == TrackKind::Drums && clip.getProperty (ids::pattern).toString().isNotEmpty())
+                addPatternRegion (project, clip, tempo, sr, target);
+            else if (target.kind != TrackKind::Group)
+                addMidiRegion (clip, tempo, sr, target);
+        };
+        auto finish = [sr] (TrackPlan& target)
         {
-            tp.notesByUid[n] = (std::uint32_t) n;
-            tp.longestNote = std::max (tp.longestNote, tp.notes[n].end - tp.notes[n].start);
-        }
-        std::sort (tp.notesByUid.begin(), tp.notesByUid.end(),
-                   [&tp] (std::uint32_t a, std::uint32_t b) { return tp.notes[a].uid < tp.notes[b].uid; });
+            std::stable_sort (target.notes.begin(), target.notes.end(),
+                              [] (const NoteEvent& a, const NoteEvent& b) { return a.start < b.start; });
+            target.notesByUid.resize (target.notes.size());
+            for (size_t n = 0; n < target.notes.size(); ++n)
+            {
+                target.notesByUid[n] = (std::uint32_t) n;
+                target.longestNote = std::max (target.longestNote, target.notes[n].end - target.notes[n].start);
+            }
+            std::sort (target.notesByUid.begin(), target.notesByUid.end(),
+                       [&target] (std::uint32_t a, std::uint32_t b) { return target.notes[a].uid < target.notes[b].uid; });
+            std::stable_sort (target.audio.begin(), target.audio.end(),
+                              [] (const AudioRegionPlan& a, const AudioRegionPlan& b) { return a.start < b.start; });
+            crossfadeOverlaps (target.audio, sr);
+        };
 
-        std::stable_sort (tp.audio.begin(), tp.audio.end(),
-                          [] (const AudioRegionPlan& a, const AudioRegionPlan& b) { return a.start < b.start; });
-        crossfadeOverlaps (tp.audio, sr);
+        for (const auto& clip : track.getChildWithName (ids::CLIPS))
+            addRegion (clip, tp);
+        finish (tp);
+
+        // Live grid loops: the same sounds, the content starting at 0.
+        for (const auto& cell : track.getChildWithName (ids::CELLS))
+        {
+            if (! cell.hasType (ids::CLIP) || tp.kind == TrackKind::Group || tp.cells.size() >= 64)
+                continue;
+            TrackPlan cp;
+            cp.kind = tp.kind;
+            cp.numRows = tp.numRows;
+            cp.params = tp.params;
+            cp.rowPitch = tp.rowPitch;
+            cp.samplers = tp.samplers;
+            auto atZero = cell.createCopy();
+            atZero.setProperty (ids::start, 0, nullptr);
+            atZero.setProperty (ids::mute, false, nullptr);
+            addRegion (atZero, cp);
+            finish (cp);
+            tp.cellLength.push_back (std::max<std::int64_t> (1, tempo.ticksToSamples (std::max<Tick> (kTicksPerSixteenth, doc::getTick (cell, ids::length)), sr)));
+            tp.cellScene.push_back (juce::jlimit (0, 63, (int) cell.getProperty (ids::scene, 0)));
+            tp.cells.push_back (std::move (cp));
+        }
     }
 
     registry.retainOnly (trackIds);

@@ -214,6 +214,8 @@ void TrackProcessor::adoptPlan (const TrackPlan& plan, std::int64_t position, bo
 
 void TrackProcessor::jumpTo (const TrackPlan& plan, std::int64_t position) noexcept
 {
+    if (activeCell >= 0)
+        return;   // a live grid loop keeps its own time
     releaseAll();
     chase (plan, position);
 }
@@ -241,6 +243,63 @@ void TrackProcessor::renderStopped (int offset, int length) noexcept
 }
 
 void TrackProcessor::renderPlaying (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept
+{
+    const std::int64_t end = position + length;
+    std::int64_t now = position;
+    while (now < end)
+    {
+        const int index = cellIndex.load();
+        const auto start = cellStart.load(), stop = cellStop.load();
+        const bool valid = index >= 0 && index < (int) plan.cells.size() && start >= 0;
+        const bool wantCell = valid && now >= start && (stop < 0 || now < stop);
+
+        if (wantCell != (activeCell >= 0) || (wantCell && (index != activeCell || start != activeStart)))
+        {
+            for (auto& v : voices)
+                v.release();
+            if (wantCell)
+            {
+                activeCell = index;
+                activeStart = start;
+                const auto len = plan.cellLength[(size_t) index];
+                chase (plan.cells[(size_t) index], (now - start) % len);
+            }
+            else
+            {
+                if (activeCell >= 0 && stop >= 0 && now >= stop)
+                    clearCell();   // stopped: the grid shows it
+                activeCell = -1;
+                chase (plan, now);
+            }
+        }
+
+        std::int64_t next = end;
+        if (valid && start > now)
+            next = std::min (next, start);
+        if (wantCell && stop >= 0)
+            next = std::min (next, stop);
+
+        if (wantCell)
+        {
+            const auto& cell = plan.cells[(size_t) index];
+            const auto len = plan.cellLength[(size_t) index];
+            const auto loopPos = (now - start) % len;
+            next = std::min (next, now + (len - loopPos));
+            renderSegment (cell, loopPos, offset + (int) (now - position), (int) (next - now));
+            if (loopPos + (next - now) >= len)
+            {
+                for (auto& v : voices)
+                    v.release();
+                chase (cell, 0);   // the loop starts again
+            }
+        }
+        else
+            renderSegment (plan, now, offset + (int) (now - position), (int) (next - now));
+        now = next;
+    }
+}
+
+void TrackProcessor::renderSegment (const TrackPlan& plan, std::int64_t position, int offset, int length) noexcept
 {
     if (plan.kind == TrackKind::Audio)
     {

@@ -863,6 +863,32 @@ void MainComponent::registerCommands()
         add ("workflows.region." + id, w.name + "...", "Workflows", {},
              [this, id] { showSheet (std::make_unique<WorkflowSheet> (session, id)); }, {}, {}, true);
     }
+    {
+        int n = 0;
+        for (const auto& w : Session::builtInWorkspaces())
+        {
+            ++n;
+            add ("view.workspace.workspace" + juce::String (n), w.name + " workspace", "View", { key ('0' + n, alt()) },
+                 [&s, w] { s.applyWorkspace (w); }, {}, [&s, name = w.name] { return s.workspaceName() == name; });
+        }
+    }
+    add ("view.workspace.saveWorkspace", "Save the layout as a workspace...", "View", {}, [this]
+    {
+        auto* box = new juce::AlertWindow ("Save the layout as a workspace", "Which panes are showing, and their sizes.",
+                                           juce::MessageBoxIconType::NoIcon, this);
+        box->addTextEditor ("name", "My workspace", "Name");
+        box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int choice)
+        {
+            if (choice == 1)
+                session.saveWorkspace (box->getTextEditorContents ("name"));
+        }), true);
+    }, {}, {}, true);
+    add ("view.panes.grid", "Live grid", "View", { key ('G') }, [&s]
+    {
+        s.setLowerPane (s.lowerPane() == LowerPane::Grid ? LowerPane::None : LowerPane::Grid);
+    }, {}, [&s] { return s.lowerPane() == LowerPane::Grid; });
     add ("view.panes.library", "Library", "View", { key ('Y') }, [&s] { s.showLibrary (! s.libraryShown()); }, {},
          [&s] { return s.libraryShown(); });
     add ("view.panes.soundDesigner", "Sound designer", "View", { key ('Y', shift()) }, [&s]
@@ -1053,6 +1079,11 @@ void MainComponent::registerRegionCommands()
         { return processing::splitAtTransients (s.project(), s.assets(), r, 0.5); }), hasAudio);
     add ("region.cut.removeSilence", "Remove silence", {}, overRegions ("Remove silence", true, false, false, [&s] (juce::ValueTree r)
         { return processing::removeSilence (s.project(), s.assets(), r, -45.0, 0.25); }), hasAudio);
+    add ("region.grid.addToGrid", "Put in the live grid", {}, [this]
+    {
+        for (const auto& id : selection())
+            session.addToGrid (id);
+    }, [this] { return hasSelection(); });
     add ("region.sampler.sliceTransients", "At its transients", {}, overRegions ("Slice to a sampler track", true, false, false, [&s] (juce::ValueTree r)
         { return processing::sliceToSampler (s.project(), s.assets(), r, true); }), hasAudio);
     add ("region.sampler.sliceEven8", "Into 8 even slices", {}, overRegions ("Slice to a sampler track", true, false, false, [&s] (juce::ValueTree r)
@@ -1240,6 +1271,7 @@ juce::PopupMenu MainComponent::regionMenu()
         add (m, "region.reverse");
         add (m, "region.splitTransients");
         add (m, "region.removeSilence");
+        add (m, "region.addToGrid");
         juce::PopupMenu slice;
         for (const auto* id : { "region.sliceTransients", "region.sliceEven8", "region.sliceEven16" })
             add (slice, id);

@@ -87,6 +87,11 @@ struct TrackPlan
     std::vector<std::array<std::vector<MacroMove>, kMaxMacros>> macros;   // per insert, from the plugin layout
     std::vector<Fx> slotFx;                       // the effect of each plugin slot
 
+    // Live grid loops (spec section 6), each a small plan of its own starting at 0, in CELLS order.
+    std::vector<TrackPlan> cells;
+    std::vector<std::int64_t> cellLength;         // samples
+    std::vector<int> cellScene;
+
     int numRows = 1;
     std::array<PatchParams, kMaxRows> params {};
     std::array<int, kMaxRows> rowPitch {};

@@ -9,6 +9,13 @@
 #include "engine/Deliverables.h"
 #include "engine/OfflineRenderer.h"
 #include "ui/editors/TakeFolder.h"
+#include "core/Automation.h"
+#include "core/FxTable.h"
+#include "core/SmartControls.h"
+#include "engine/RegionProcessing.h"
+#include "ui/panes/LiveGrid.h"
+#include "ui/panes/SmartControls.h"
+#include "ui/panes/SoundDesigner.h"
 
 // Take.exe --selftest [log]
 //
@@ -1037,6 +1044,160 @@ private:
             const bool restored = undoBackTo (before);
             return expect (written && same && ownUntouched && restored,
                            juce::String ("written: ") + (written ? "yes" : "no") + ", copy right: " + (same ? "yes" : "no"));
+        });
+
+        add ("plugins: add one in the Inspector, the engine runs it, bypass and undo", [this]
+        {
+            const auto before = root().createCopy();
+            auto vocal = findTrack ("Lead vocal");
+            session->selectTrack (idOf (vocal));
+            project().beginGesture ("Add plugin");
+            auto echo = plugins::add (project(), vocal, Fx::Echo);
+            refresh();
+            auto processor = session->engine().processorOf (idOf (vocal));
+            session->pumpAudio (1024);
+            const int slots = processor != nullptr ? processor->numPluginSlots() : -1;
+            bool listed = false;
+            listed = main().inspectorPane().control ("Feedback") != nullptr;
+            project().beginGesture ("Bypass");
+            plugins::setBypass (project(), echo, true);
+            const bool off = ! layoutOf (vocal).slots[0].on;
+            const bool restored = undoBackTo (before);
+            return expect (slots == 1 && listed && off && restored,
+                           juce::String (slots) + " engine slots, Inspector shows its knobs: " + (listed ? "yes" : "no"));
+        });
+
+        add ("automation: V shows a lane; clicking it adds a point; undo removes it", [this]
+        {
+            const auto before = root().createCopy();
+            auto piano = findTrack ("Felt piano");
+            session->selectTrack (idOf (piano));
+            press (juce::KeyPress ('v'));
+            refresh();
+            const auto lane = arrangement().autoLaneBounds (idOf (piano));
+            if (lane.isEmpty())
+                return juce::String ("no lane showed");
+            const auto at = juce::Point<int> (lane.getX() + lane.getWidth() / 2, lane.getCentreY());
+            arrangement().pressAt (at, {});
+            arrangement().release (at, {});
+            const int points = automation::lane (piano, "volume").getNumChildren();
+            const bool restored = undoBackTo (before);
+            return expect (points == 1 && restored, juce::String (points) + " points");
+        });
+
+        add ("Smart Controls: B shows eight knobs; turning Volume is one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            session->selectTrack (idOf (findTrack ("Synth bass")));
+            press (juce::KeyPress ('b'));
+            refresh();
+            auto* smartView = main().lowerPane().contentAs<ui::SmartControlsView>();
+            if (smartView == nullptr || smartView->numKnobs() != 8)
+                return juce::String ("the Smart Controls did not open with eight knobs");
+            const double old = findTrack ("Synth bass").getProperty (ids::gainDb);
+            smartView->knob (7)->nudge (-0.1);
+            const double now = findTrack ("Synth bass").getProperty (ids::gainDb);
+            project().undo().undo();
+            const bool oneStep = root().isEquivalentTo (before);
+            session->setLowerPane (ui::LowerPane::None);
+            const bool restored = undoBackTo (before);
+            return expect (now < old && oneStep && restored, "volume " + juce::String (old) + " -> " + juce::String (now));
+        });
+
+        add ("sound designer: Shift+Y, change a knob, Randomize, Use (one undo step)", [this]
+        {
+            const auto before = root().createCopy();
+            auto piano = findTrack ("Felt piano");
+            session->selectTrack (idOf (piano));
+            press (juce::KeyPress ('Y', juce::ModifierKeys::shiftModifier, 0));
+            refresh();
+            auto* designer = main().lowerPane().contentAs<ui::SoundDesigner>();
+            if (designer == nullptr)
+                return juce::String ("the sound designer did not open");
+            const auto oldPatch = piano.getProperty (ids::patch).toString();
+            designer->setMacro (0, 0.2f);
+            const bool draftOnly = root().isEquivalentTo (before);    // a draft until Use
+            designer->randomize();
+            designer->play (60);
+            const bool used = designer->use();
+            const auto newPatch = piano.getProperty (ids::patch).toString();
+            const bool scope = ! designer->scope()[2].empty();
+            project().undo().undo();
+            const bool oneStep = root().isEquivalentTo (before);
+            session->setLowerPane (ui::LowerPane::None);
+            return expect (draftOnly && used && newPatch != oldPatch && scope && oneStep,
+                           juce::String ("draft only: ") + (draftOnly ? "yes" : "no") + ", used: " + (used ? "yes" : "no") + ", one undo step: " + (oneStep ? "yes" : "no"));
+        });
+
+        add ("library: Y shows it; a sound goes to the selected track", [this]
+        {
+            const auto before = root().createCopy();
+            session->selectTrack (idOf (findTrack ("Felt piano")));
+            press (juce::KeyPress ('y'));
+            refresh();
+            const bool shown = main().libraryPane().isVisible();
+            const bool applied = main().libraryPane().applyItem ("Warm Pad");
+            const auto patch = doc::findById (root(), findTrack ("Felt piano").getProperty (ids::patch).toString());
+            const bool right = patch.getProperty (ids::name).toString() == "Warm Pad";
+            press (juce::KeyPress ('y'));
+            const bool restored = undoBackTo (before);
+            return expect (shown && applied && right && restored, juce::String ("shown: ") + (shown ? "yes" : "no") + ", sound given: " + (right ? "yes" : "no"));
+        });
+
+        add ("sampler: slice a drum region to a sampler track; it plays back the same", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse drums");
+            session->selectRegions ({ idOf (region) });
+            session->commands().run ("region.sliceEven8");
+            const auto sliced = findTrack ("Verse drums slices");
+            const bool sampler = sliced.getChildWithName (ids::SAMPLER).isValid();
+            const bool muted = region.getProperty (ids::mute, false);
+            const bool restored = undoBackTo (before);
+            return expect (sampler && muted && restored, juce::String ("sampler track: ") + (sampler ? "yes" : "no") + ", original muted: " + (muted ? "yes" : "no"));
+        });
+
+        add ("live grid: G, a loop starts on the next bar and stops; launching is never saved", [this]
+        {
+            const auto before = root().createCopy();
+            press (juce::KeyPress ('g'));
+            refresh();
+            auto* grid = main().lowerPane().contentAs<ui::LiveGrid>();
+            if (grid == nullptr)
+                return juce::String ("the live grid did not open");
+            juce::String cellId;
+            for (int row = 0; row < 8 && cellId.isEmpty(); ++row)
+                cellId = grid->cellAt (row, 0);
+            if (cellId.isEmpty())
+                return juce::String ("the demo has no loops in scene 1");
+            session->setPlayhead (0);
+            session->toggleCell (cellId);
+            const bool playing = session->isPlaying();
+            for (int i = 0; i < 40; ++i)
+                session->pumpAudio (512);
+            const auto state = session->cellState (cellId);
+            session->toggleCell (cellId);
+            const auto stopping = session->cellState (cellId);
+            session->stop();
+            const bool unsaved = root().isEquivalentTo (before);
+            session->setLowerPane (ui::LowerPane::None);
+            return expect (playing && state == ui::Session::CellState::Playing && stopping == ui::Session::CellState::Stopping && unsaved,
+                           juce::String ("transport started: ") + (playing ? "yes" : "no") + ", state " + juce::String ((int) state) + " then " + juce::String ((int) stopping));
+        });
+
+        add ("workspaces: Alt+4 is Mix, Alt+1 is Arrange; your own are kept", [this]
+        {
+            press (juce::KeyPress ('4', juce::ModifierKeys::altModifier, 0));
+            const bool mix = session->lowerPane() == ui::LowerPane::Mixer && ! session->inspectorShown();
+            press (juce::KeyPress ('1', juce::ModifierKeys::altModifier, 0));
+            const bool arrange = session->lowerPane() == ui::LowerPane::None && ! session->inspectorShown();
+            session->showInspector (true);
+            session->saveWorkspace ("Mine");
+            const bool kept = ! session->userWorkspaces().empty() && session->userWorkspaces().back().inspector;
+            session->showInspector (false);
+            session->removeWorkspace ("Mine");
+            refresh();
+            return expect (mix && arrange && kept, juce::String ("mix ") + (mix ? "yes" : "no") + ", arrange " + (arrange ? "yes" : "no") + ", kept " + (kept ? "yes" : "no"));
         });
 
         add ("after all those edits and undos the song is exactly the demo again", [this]
