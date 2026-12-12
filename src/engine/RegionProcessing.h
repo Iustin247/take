@@ -53,6 +53,10 @@ namespace processing
     Result removeSilence (Project&, AssetPool&, juce::ValueTree clip, double thresholdDb, double minSeconds);
 
     // Renders a MIDI or pattern region (through its track's sound and effects) to a new audio track.
+    // Slices an audio region (at its transients, or into `evenSlices` equal parts) into a new instrument track
+    // with a Slice sampler, plus a MIDI region that plays it back the same; the original region is muted.
+    Result sliceToSampler (Project&, AssetPool&, juce::ValueTree clip, bool atTransients, int evenSlices = 8);
+
     Result bounceRegion (Project&, AssetPool&, juce::ValueTree clip);
 } // namespace processing
 } // namespace take

@@ -307,6 +307,50 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // SAMPLER {smode asset rootKey firstKey sampleFrom sampleTo slices attackMs releaseMs oneShot}: times in
+    // seconds of the asset. Never trusted: clamped, sorted, capped.
+    void readSampler (const juce::ValueTree& node, const AssetPool& assets, RenderPlan& plan, SamplerConfig& c, int restingKey)
+    {
+        if (! node.hasType (ids::SAMPLER))
+            return;
+        const auto asset = assets.get (node.getProperty (ids::asset).toString());
+        if (asset == nullptr || asset->numSamples() == 0)
+            return;
+        plan.assets.push_back (asset);
+        c.asset = asset.get();
+        c.slice = node.getProperty (ids::smode).toString() == "slice";
+        c.oneShot = node.getProperty (ids::oneShot, false);
+        c.rootKey = juce::jlimit (0, 127, (int) node.getProperty (ids::rootKey, restingKey));
+        c.firstKey = juce::jlimit (0, 127, (int) node.getProperty (ids::firstKey, 36));
+        const double rate = asset->sampleRate, length = (double) asset->numSamples();
+        auto toSamples = [rate, length] (const juce::var& v, double fallback)
+        {
+            const double s = v.isVoid() ? fallback : (double) v * rate;
+            return std::isfinite (s) ? juce::jlimit (0.0, length, s) : fallback;
+        };
+        c.from = toSamples (node.getProperty (ids::sampleFrom), 0.0);
+        c.to = toSamples (node.getProperty (ids::sampleTo), length);
+        if (c.to <= c.from)
+            c.to = length;
+        juce::StringArray tokens;
+        tokens.addTokens (node.getProperty (ids::slices).toString(), ",", {});
+        std::vector<double> starts;
+        for (const auto& tok : tokens)
+            if (tok.trim().isNotEmpty())
+                if (const double s = toSamples (tok.getDoubleValue(), -1.0); s >= c.from && s < c.to)
+                    starts.push_back (s);
+        std::sort (starts.begin(), starts.end());
+        starts.erase (std::unique (starts.begin(), starts.end()), starts.end());
+        c.numSlices = (int) std::min (starts.size(), (size_t) SamplerConfig::maxSlices);
+        for (int i = 0; i < c.numSlices; ++i)
+            c.slices[(size_t) i] = starts[(size_t) i];
+        c.attack = (float) juce::jlimit (0.0, 5.0, (double) node.getProperty (ids::attackMs, 2.0) / 1000.0);
+        c.release = (float) juce::jlimit (0.0, 5.0, (double) node.getProperty (ids::releaseMs, 50.0) / 1000.0);
+    }
+} // namespace
+
 PatchParams soundForPatchId (const juce::ValueTree& project, const juce::String& patchId, const juce::String& fallbackFactory)
 {
     if (patchId.isNotEmpty())
@@ -428,6 +472,20 @@ std::unique_ptr<RenderPlan> buildPlan (const juce::ValueTree& project, const Ass
         }
 
         addLanes (track, tempo, sr, tp);
+
+        // Samplers: the track's own (instrument tracks), or one per drum pad.
+        if (tp.kind == TrackKind::Midi)
+            readSampler (track.getChildWithName (ids::SAMPLER), assets, *plan, tp.samplers[0], 60);
+        else if (tp.kind == TrackKind::Drums)
+        {
+            int r = 0;
+            for (const auto& row : track.getChildWithName (ids::ROWS))
+                if (row.hasType (ids::ROW) && r < tp.numRows)
+                {
+                    readSampler (row.getChildWithName (ids::SAMPLER), assets, *plan, tp.samplers[(size_t) r], tp.rowPitch[(size_t) r]);
+                    ++r;
+                }
+        }
 
         // Regions
         for (const auto& clip : track.getChildWithName (ids::CLIPS))

@@ -1,4 +1,5 @@
 #include "engine/Synth.h"
+#include "assets/AssetPool.h"
 #include "engine/Dsp.h"
 
 #include <cmath>
@@ -62,6 +63,13 @@ float Envelope::next() noexcept
 
 void Voice::start (const Start& s, double sampleRate) noexcept
 {
+    if (s.sampler != nullptr && s.sampler->asset != nullptr)
+    {
+        sr = sampleRate;
+        startSample (s);
+        return;
+    }
+    smp = nullptr;
     jassert (s.params != nullptr);
     p = s.params;
     const auto& P = *p;
@@ -136,6 +144,11 @@ void Voice::release() noexcept
 {
     if (! active || oneShot)
         return;
+    if (smp != nullptr)
+    {
+        released = sampleReleasing = true;
+        return;
+    }
     released = true;
     layers[0].env.release();
     layers[1].env.release();
@@ -144,6 +157,8 @@ void Voice::release() noexcept
 
 float Voice::loudness() const noexcept
 {
+    if (smp != nullptr)
+        return sampleEnv * sampleGain;
     return juce::jmax (layers[0].on ? layers[0].env.level * layers[0].gain : 0.0f,
                        layers[1].on ? layers[1].env.level * layers[1].gain : 0.0f);
 }
@@ -252,8 +267,77 @@ float Voice::oscillator (Layer& L, int u) noexcept
     return 0.0f;
 }
 
+void Voice::startSample (const Start& s) noexcept
+{
+    smp = s.sampler;
+    const auto& c = *smp;
+    noteUid = s.uid;
+    noteRow = s.row;
+    noteEnd = s.endSample;
+    ageSamples = 0;
+    released = sampleReleasing = false;
+    oneShot = c.oneShot;
+    velocity = juce::jlimit (0.0f, 1.0f, s.velocity);
+    targetPitch = currentPitch = s.pitch;
+    sampleGain = velocity;
+    const double assetRate = c.asset->sampleRate;
+    if (c.slice)
+    {
+        const int index = (int) std::lround (s.pitch) - c.firstKey;
+        if (index < 0 || index >= c.numSlices)
+        {
+            active = false;
+            return;
+        }
+        samplePos = c.slices[(size_t) index];
+        sampleEnd = index + 1 < c.numSlices ? c.slices[(size_t) index + 1] : c.to;
+        sampleInc = assetRate / sr;
+    }
+    else
+    {
+        samplePos = c.from;
+        sampleEnd = c.to;
+        sampleInc = std::exp2 ((s.pitch - (float) c.rootKey) / 12.0) * assetRate / sr;
+    }
+    sampleEnd = std::min (sampleEnd, (double) c.asset->numSamples());
+    attackStep = c.attack > 0.0f ? (float) (1.0 / (c.attack * sr)) : 1.0f;
+    releaseStep = c.release > 0.0f ? (float) (1.0 / (c.release * sr)) : 1.0f;
+    sampleEnv = c.attack > 0.0f ? 0.0f : 1.0f;
+    active = samplePos < sampleEnd;
+}
+
+void Voice::renderSample (float* left, float* right, int n) noexcept
+{
+    const auto& asset = *smp->asset;
+    const int channels = asset.numChannels();
+    for (int i = 0; i < n && active; ++i)
+    {
+        if (sampleReleasing)
+            sampleEnv -= releaseStep;
+        else if (sampleEnv < 1.0f)
+            sampleEnv = std::min (1.0f, sampleEnv + attackStep);
+        if (sampleEnv <= 0.0f || samplePos >= sampleEnd)
+        {
+            active = false;
+            break;
+        }
+        const float amp = sampleEnv * sampleGain;
+        const float l = asset.sampleAt (0, samplePos);
+        const float r = channels > 1 ? asset.sampleAt (1, samplePos) : l;
+        left[i] += l * amp;
+        right[i] += r * amp;
+        samplePos += sampleInc;
+        ++ageSamples;
+    }
+}
+
 void Voice::render (float* left, float* right, int n) noexcept
 {
+    if (smp != nullptr)
+    {
+        renderSample (left, right, n);
+        return;
+    }
     for (int i = 0; i < n && active; ++i)
     {
         if (ageSamples % controlInterval == 0)

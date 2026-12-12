@@ -21,6 +21,20 @@ struct AudioAsset;
 
 inline constexpr int kMaxRows = 8;
 
+// A sampler on an instrument track or a drum pad (spec section 5). Times are asset samples.
+struct SamplerConfig
+{
+    static constexpr int maxSlices = 128;
+    const AudioAsset* asset = nullptr;     // nullptr: no sampler, the synth plays
+    bool slice = false;                    // Slice: one key per slice from firstKey; else Classic around rootKey
+    bool oneShot = false;                  // plays to the end, whatever the note length
+    int rootKey = 60, firstKey = 36;
+    double from = 0.0, to = 0.0;
+    int numSlices = 0;
+    std::array<double, maxSlices> slices {};   // slice starts, ascending
+    float attack = 0.002f, release = 0.05f;   // seconds
+};
+
 struct NoteEvent
 {
     std::int64_t start = 0;
@@ -76,6 +90,7 @@ struct TrackPlan
     int numRows = 1;
     std::array<PatchParams, kMaxRows> params {};
     std::array<int, kMaxRows> rowPitch {};
+    std::array<SamplerConfig, kMaxRows> samplers {};   // row 0 for an instrument track
 
     // The note event with this uid, or nullptr.
     const NoteEvent* findNote (std::uint64_t uid) const noexcept;

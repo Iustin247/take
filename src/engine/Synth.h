@@ -2,6 +2,7 @@
 
 #include "core/Hash.h"
 #include "core/Patch.h"
+#include "engine/RenderPlan.h"
 
 #include <cstdint>
 
@@ -42,6 +43,7 @@ public:
         int row = 0;
         float glideFrom = -1.0f;               // MIDI note to slide from, < 0 for none
         std::int64_t endSample = 0;            // song sample of the note-off
+        const SamplerConfig* sampler = nullptr; // plays a sample instead of the synth (must stay valid)
     };
 
     void start (const Start& s, double sampleRate) noexcept;
@@ -61,6 +63,7 @@ public:
     std::int64_t endSample() const noexcept { return noteEnd; }
     void setEndSample (std::int64_t s) noexcept { noteEnd = s; }
     float loudness() const noexcept;
+    bool playsSample() const noexcept { return smp != nullptr; }
 
 private:
     struct Layer
@@ -86,6 +89,13 @@ private:
         float panR[maxUnison] {};
         Envelope env;
     };
+
+    void startSample (const Start& s) noexcept;
+    void renderSample (float* left, float* right, int n) noexcept;
+    const SamplerConfig* smp = nullptr;
+    double samplePos = 0.0, sampleInc = 1.0, sampleEnd = 0.0;
+    float sampleGain = 1.0f, sampleEnv = 0.0f, attackStep = 1.0f, releaseStep = 1.0f;
+    bool sampleReleasing = false;
 
     void updateControl() noexcept;
     float oscillator (Layer& layer, int u) noexcept;

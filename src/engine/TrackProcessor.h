@@ -107,6 +107,7 @@ private:
     juce::AudioBuffer<float> buffer;
     std::array<Voice, maxVoices> voices;
     std::array<PatchParams, kMaxRows> params {};
+    std::array<SamplerConfig, kMaxRows> samplers {};   // copied from the plan, so voices never point into one
     size_t cursor = 0;
     float lastPitch = -1.0f;
 

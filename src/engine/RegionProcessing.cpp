@@ -1,4 +1,5 @@
 #include "engine/RegionProcessing.h"
+#include "engine/RenderPlan.h"
 #include "core/Doc.h"
 #include "core/Paths.h"
 #include "core/Project.h"
@@ -278,6 +279,85 @@ Result removeSilence (Project& project, AssetPool& assets, juce::ValueTree clip,
     r.ok = removed > 0;
     r.made = kept;
     r.message = r.ok ? "Removed " + juce::String (removed) + " silent part" + (removed == 1 ? "." : "s.") : "No silence was long enough to remove.";
+    return r;
+}
+
+Result sliceToSampler (Project& project, AssetPool& assets, juce::ValueTree clip, bool atTransients, int evenSlices)
+{
+    if (! clip.hasType (ids::CLIP) || ! isAudioRegion (clip))
+        return fail ("This works on audio regions.");
+    if (doc::isRegionLocked (clip))
+        return fail ("The region is locked.");
+    const auto take = doc::activeTake (clip);
+    const auto assetId = take.getProperty (ids::asset).toString();
+    if (assets.get (assetId) == nullptr)
+        return fail ("The region's audio is missing.");
+
+    const auto tempo = project.tempo();
+    const Tick start = doc::getTick (clip, ids::start), length = doc::getTick (clip, ids::length), offset = doc::getTick (clip, ids::offset);
+    const double assetStart = (double) take.getProperty (ids::assetOffset, 0.0) + tempo.ticksToSeconds ((double) offset);
+
+    // Slice points in ticks from the region's start; the first is always 0.
+    std::vector<Tick> points { 0 };
+    if (atTransients)
+    {
+        for (auto t : transientTicks (project, assets, clip, 0.5))
+            if (t - start > kTicksPerSixteenth / 4 && t - start < length)
+                points.push_back (t - start);
+    }
+    else
+    {
+        const int n = juce::jlimit (2, 64, evenSlices);
+        for (int k = 1; k < n; ++k)
+            points.push_back (length * k / n);
+    }
+    std::sort (points.begin(), points.end());
+    points.erase (std::unique (points.begin(), points.end()), points.end());
+    if (points.size() > (size_t) SamplerConfig::maxSlices)
+        points.resize ((size_t) SamplerConfig::maxSlices);
+    if (points.size() < 2 && atTransients)
+        return fail ("TAKE found no transients to slice at. Try even slices.");
+
+    // The new track, after the source, with the same mixer settings (and the region's gain).
+    auto source = doc::trackOf (clip);
+    const int index = doc::container (project.state(), ids::TRACKS).indexOf (source) + 1;
+    auto track = doc::addTrack (project, TrackKind::Midi, doc::familyOf (source), clip.getProperty (ids::name).toString() + " slices", index);
+    for (const auto* id : { &ids::pan, &ids::group, &ids::eqLow, &ids::eqMid, &ids::eqHigh, &ids::compOn, &ids::compThresh,
+                            &ids::delayMix, &ids::delayFb, &ids::reverbSend, &ids::echoSend })
+        track.setProperty (*id, source.getProperty (*id), project.um());
+    track.setProperty (ids::gainDb, (double) source.getProperty (ids::gainDb, 0.0) + (double) clip.getProperty (ids::gainDb, 0.0), project.um());
+
+    juce::StringArray starts;
+    for (auto t : points)
+        starts.add (juce::String (assetStart + tempo.ticksToSeconds ((double) t), 9));
+    juce::ValueTree sampler (ids::SAMPLER);
+    sampler.setProperty (ids::smode, "slice", nullptr);
+    sampler.setProperty (ids::asset, assetId, nullptr);
+    sampler.setProperty (ids::firstKey, 36, nullptr);
+    sampler.setProperty (ids::sampleFrom, assetStart, nullptr);
+    sampler.setProperty (ids::sampleTo, assetStart + tempo.ticksToSeconds ((double) length), nullptr);
+    sampler.setProperty (ids::slices, starts.joinIntoString (","), nullptr);
+    sampler.setProperty (ids::attackMs, 0.0, nullptr);
+    sampler.setProperty (ids::releaseMs, 0.0, nullptr);
+    sampler.setProperty (ids::oneShot, false, nullptr);
+    track.appendChild (sampler, project.um());
+
+    // A MIDI region that plays the slices in order, exactly where they were.
+    auto region = doc::addClip (project, track, start, length, clip.getProperty (ids::name).toString() + " slices");
+    auto notes = doc::addTake (project, region, "Slices", "processed");
+    for (size_t k = 0; k < points.size(); ++k)
+    {
+        const Tick end = k + 1 < points.size() ? points[k + 1] : length;
+        doc::addNote (project, notes, 36 + (int) k, points[k], end - points[k], 127);
+    }
+
+    clip.setProperty (ids::mute, true, project.um());
+    Result r;
+    r.ok = true;
+    r.message = "Sliced \"" + clip.getProperty (ids::name).toString() + "\" into " + juce::String ((int) points.size())
+              + " slices on a new sampler track; the original region is muted.";
+    r.made.add (idOf (track));
+    r.made.add (idOf (region));
     return r;
 }
 

@@ -1053,6 +1053,12 @@ void MainComponent::registerRegionCommands()
         { return processing::splitAtTransients (s.project(), s.assets(), r, 0.5); }), hasAudio);
     add ("region.cut.removeSilence", "Remove silence", {}, overRegions ("Remove silence", true, false, false, [&s] (juce::ValueTree r)
         { return processing::removeSilence (s.project(), s.assets(), r, -45.0, 0.25); }), hasAudio);
+    add ("region.sampler.sliceTransients", "At its transients", {}, overRegions ("Slice to a sampler track", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::sliceToSampler (s.project(), s.assets(), r, true); }), hasAudio);
+    add ("region.sampler.sliceEven8", "Into 8 even slices", {}, overRegions ("Slice to a sampler track", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::sliceToSampler (s.project(), s.assets(), r, false, 8); }), hasAudio);
+    add ("region.sampler.sliceEven16", "Into 16 even slices", {}, overRegions ("Slice to a sampler track", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::sliceToSampler (s.project(), s.assets(), r, false, 16); }), hasAudio);
 
     // ---- both
     add ("region.order.reverse", "Reverse", {}, [this]
@@ -1234,6 +1240,10 @@ juce::PopupMenu MainComponent::regionMenu()
         add (m, "region.reverse");
         add (m, "region.splitTransients");
         add (m, "region.removeSilence");
+        juce::PopupMenu slice;
+        for (const auto* id : { "region.sliceTransients", "region.sliceEven8", "region.sliceEven16" })
+            add (slice, id);
+        m.addSubMenu ("Slice to a sampler track", slice);
     }
     else if (onlyMidi)
     {

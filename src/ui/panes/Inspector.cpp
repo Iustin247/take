@@ -293,6 +293,51 @@ void Inspector::rebuild()
 
         if (kind == TrackKind::Midi)
         {
+            // Sampler: Off (the synth plays), Classic or Slice, from one of the song's recordings.
+            auto samplerMode = [track]
+            {
+                const auto s = track.getChildWithName (ids::SAMPLER);
+                return ! s.isValid() ? juce::String ("Off") : s.getProperty (ids::smode).toString() == "slice" ? juce::String ("Slice") : juce::String ("Classic");
+            };
+            addDropdown ("Sampler", samplerMode, [this, track]
+            {
+                juce::PopupMenu m;
+                const auto current = track.getChildWithName (ids::SAMPLER);
+                m.addItem ("Off (the synth plays)", true, ! current.isValid(), [this, track] () mutable
+                {
+                    session.project().beginGesture ("Sampler");
+                    if (auto s = track.getChildWithName (ids::SAMPLER); s.isValid())
+                        track.removeChild (s, session.project().um());
+                });
+                for (const auto& asset : doc::container (session.root(), ids::ASSETS))
+                {
+                    const auto assetId = asset.getProperty (ids::id).toString();
+                    const bool chosen = current.isValid() && current.getProperty (ids::asset).toString() == assetId;
+                    m.addItem ("Classic: " + asset.getProperty (ids::file).toString().upToLastOccurrenceOf (".", false, false), true, chosen,
+                               [this, track, assetId] () mutable
+                    {
+                        session.project().beginGesture ("Sampler");
+                        auto s = track.getOrCreateChildWithName (ids::SAMPLER, session.project().um());
+                        s.setProperty (ids::smode, "classic", session.project().um());
+                        s.setProperty (ids::asset, assetId, session.project().um());
+                    });
+                }
+                if (current.isValid() && current.getProperty (ids::slices).toString().isNotEmpty())
+                    m.addItem ("Slice (one key per slice from C1)", true, current.getProperty (ids::smode).toString() == "slice", [this, track] () mutable
+                    {
+                        session.project().beginGesture ("Sampler");
+                        track.getChildWithName (ids::SAMPLER).setProperty (ids::smode, "slice", session.project().um());
+                    });
+                return m;
+            });
+            if (auto sampler = track.getChildWithName (ids::SAMPLER); sampler.isValid())
+            {
+                addKnob (propertyBinding (session, sampler, ids::rootKey, "Root key", 24.0, 96.0, 60.0,
+                                          [] (double v) { return pitchName (juce::roundToInt (v)); }));
+                addKnob (propertyBinding (session, sampler, ids::attackMs, "Attack", 0.0, 2000.0, 2.0, [] (double v) { return juce::String (juce::roundToInt (v)) + " ms"; }));
+                addKnob (propertyBinding (session, sampler, ids::releaseMs, "Release", 0.0, 5000.0, 50.0, [] (double v) { return juce::String (juce::roundToInt (v)) + " ms"; }));
+            }
+
             addDropdown ("Sound", [this, track]
             {
                 const auto patch = doc::findById (session.root(), track.getProperty (ids::patch).toString());

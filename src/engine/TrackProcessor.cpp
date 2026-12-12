@@ -161,6 +161,8 @@ void TrackProcessor::startNote (const NoteEvent& e, std::int64_t position) noexc
     s.row = e.row;
     s.glideFrom = lastPitch;
     s.endSample = e.end;
+    const auto row = (size_t) juce::jlimit (0, kMaxRows - 1, e.row);
+    s.sampler = samplers[row].asset != nullptr ? &samplers[row] : nullptr;
     freeVoice().start (s, sr);
     lastPitch = e.pitch;
 }
@@ -187,6 +189,11 @@ void TrackProcessor::chase (const TrackPlan& plan, std::int64_t position) noexce
 void TrackProcessor::adoptPlan (const TrackPlan& plan, std::int64_t position, bool playing) noexcept
 {
     params = plan.params;
+    // A voice playing a sample the new plan no longer holds must stop: that audio may be freed.
+    for (auto& v : voices)
+        if (v.isActive() && v.playsSample() && samplers[(size_t) juce::jlimit (0, kMaxRows - 1, v.row())].asset != plan.samplers[(size_t) juce::jlimit (0, kMaxRows - 1, v.row())].asset)
+            v.kill();
+    samplers = plan.samplers;
 
     if (! playing)
         return;
