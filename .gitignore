@@ -1,0 +1,18 @@
+# Builds go to a short folder outside the repo (see tools/build.cmd), but keep stray ones out too.
+/build/
+/out/
+/dist/
+CMakeUserPresets.json
+.vs/
+.vscode/
+*.user
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Test and self-test output
+*.log
+/screenshots/
