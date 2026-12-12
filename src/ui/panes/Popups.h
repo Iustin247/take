@@ -25,11 +25,13 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
 
     static constexpr int headerHeight = 40;
+    static constexpr int shadowMargin = 14;   // the panel paints its own soft shadow around the card
+    juce::Rectangle<int> card() const { return getLocalBounds().reduced (shadowMargin); }
 
 protected:
     virtual void layout (juce::Rectangle<int> body) = 0;
     virtual void paintBody (juce::Graphics&, juce::Rectangle<int>) {}
-    juce::Rectangle<int> body() const { return getLocalBounds().reduced (14, 0).withTrimmedTop (headerHeight).withTrimmedBottom (12); }
+    juce::Rectangle<int> body() const { return card().reduced (14, 0).withTrimmedTop (headerHeight).withTrimmedBottom (12); }
 
     Session& session;
     juce::String title;

@@ -55,8 +55,9 @@ FloatingPanel::FloatingPanel (Session& s, const juce::String& t, int width, int 
     closeButton.setTooltip ("Close");
     closeButton.onClick = [this] { close(); };
     addAndMakeVisible (closeButton);
-    initialWidth = width;
-    initialHeight = height;
+    initialWidth = width + 2 * shadowMargin;
+    initialHeight = height + 2 * shadowMargin;
+    setOpaque (false);
 }
 
 FloatingPanel::~FloatingPanel()
@@ -73,32 +74,33 @@ void FloatingPanel::close()
 void FloatingPanel::paint (juce::Graphics& g)
 {
     const auto& c = Theme::get().c();
-    const auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const auto r = card().toFloat();
+    juce::DropShadow (juce::Colours::black.withAlpha (0.4f), shadowMargin, { 0, 4 }).drawForRectangle (g, card().reduced (4));
     g.setColour (c.panel);
     g.fillRoundedRectangle (r, Theme::paneRadius);
     g.setColour (c.text.withAlpha (0.14f));
     g.drawRoundedRectangle (r, Theme::paneRadius, 1.0f);
     g.setColour (c.text);
     g.setFont (Theme::get().sans (14.0f, true));
-    g.drawText (title, getLocalBounds().removeFromTop (headerHeight).reduced (16, 0).withTrimmedRight (36), juce::Justification::centredLeft, true);
+    g.drawText (title, card().removeFromTop (headerHeight).reduced (16, 0).withTrimmedRight (36), juce::Justification::centredLeft, true);
     paintBody (g, body());
 }
 
 void FloatingPanel::resized()
 {
-    closeButton.setBounds (getWidth() - 40, 7, 28, 28);
+    closeButton.setBounds (card().getRight() - 40, card().getY() + 7, 28, 28);
     layout (body());
 }
 
 void FloatingPanel::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.y < headerHeight)
+    if (e.y < card().getY() + headerHeight)
         dragger.startDraggingComponent (this, e);
 }
 
 void FloatingPanel::mouseDrag (const juce::MouseEvent& e)
 {
-    if (e.mouseDownPosition.y < headerHeight)
+    if (e.mouseDownPosition.y < card().getY() + headerHeight)
     {
         dragger.dragComponent (this, e, nullptr);
         if (auto* parent = getParentComponent())

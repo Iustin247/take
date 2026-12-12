@@ -192,7 +192,6 @@ void MainComponent::showPopup (std::unique_ptr<FloatingPanel> panel)
     closePopup();
     openPopup = std::move (panel);
     openPopup->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->closePopup(); }); };
-    popupShadow.setOwner (openPopup.get());
     addAndMakeVisible (*openPopup);
     // Top right, under the top bar; it can be dragged anywhere.
     openPopup->setTopRightPosition (getWidth() - 24, Theme::topBarHeight + 16);
@@ -202,7 +201,6 @@ void MainComponent::closePopup()
 {
     if (openPopup == nullptr)
         return;
-    popupShadow.setOwner (nullptr);
     removeChildComponent (openPopup.get());
     openPopup.reset();
 }

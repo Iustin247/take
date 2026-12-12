@@ -106,6 +106,5 @@ private:
     juce::Component::SafePointer<juce::DialogWindow> devicesWindow;
     std::unique_ptr<Sheet> openSheet;
     std::unique_ptr<FloatingPanel> openPopup;
-    juce::DropShadower popupShadow { juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 18, { 0, 6 }) };
 };
 } // namespace take::ui
