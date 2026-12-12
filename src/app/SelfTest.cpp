@@ -14,6 +14,7 @@
 #include "core/SmartControls.h"
 #include "engine/RegionProcessing.h"
 #include "ui/panes/LiveGrid.h"
+#include "ui/panes/Popups.h"
 #include "ui/panes/SmartControls.h"
 #include "ui/panes/SoundDesigner.h"
 
@@ -140,14 +141,14 @@ private:
             return expect (w >= 1024 && h >= 640, "the window became " + juce::String (w) + " x " + juce::String (h));
         });
 
-        add ("an empty song offers Add instrument, Add audio track and Open the demo song", [this]
+        add ("an empty song offers Generate, Record audio, Add instrument and Import files", [this]
         {
             int visible = 0;
             for (auto* child : arrangement().getChildren())
                 if (auto* b = dynamic_cast<juce::Button*> (child); b != nullptr && b->isVisible())
-                    if (b->getButtonText() == "Add instrument" || b->getButtonText() == "Add audio track" || b->getButtonText() == "Open the demo song")
+                    if (juce::StringArray { "Generate", "Record audio", "Add instrument", "Import files", "Open the demo song" }.contains (b->getButtonText()))
                         ++visible;
-            return expect (visible == 3, juce::String (visible) + " of the 3 buttons are showing");
+            return expect (visible == 5, juce::String (visible) + " of the 5 buttons are showing");
         });
 
         add ("the demo song opens on the first chorus vocal region, with the audio editor below", [this]
@@ -1268,6 +1269,86 @@ private:
             return expect (notes == 3 && restored, juce::String (notes) + " notes captured");
         });
 
+        add ("two takes (built in): Ctrl+Shift+G, generate, they appear one at a time", [this]
+        {
+            twoTakesBefore = root().createCopy();
+            session->setPlayhead (0);
+            press (juce::KeyPress ('g', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier, 0));
+            auto* panel = dynamic_cast<ui::TwoTakesPopup*> (main().popup());
+            if (panel == nullptr)
+                return juce::String ("the popup did not open");
+            panel->setEngine ("builtin");
+            const auto summary = panel->summary();
+            panel->generate();
+            return expect (panel->isBusy() && summary.startsWith ("Writes"), "busy: " + juce::String (panel->isBusy() ? "yes" : "no") + "; " + summary);
+        });
+
+        add ("two takes: compare Take 2 on a copy, keep it (one undo step, snapshot first), undo it", [this]
+        {
+            auto* panel = dynamic_cast<ui::TwoTakesPopup*> (main().popup());
+            if (panel == nullptr || panel->numReady() != 2)
+                return juce::String ("the two takes are not ready");
+            panel->show (2);
+            session->pumpAudio (2048);
+            const bool copyOnly = root().isEquivalentTo (twoTakesBefore) && session->isHearingCopy() && session->shownTake() != nullptr;
+            if (! panel->keepShown())
+                return juce::String ("keeping failed");
+            const bool snapshot = doc::container (root(), ids::SNAPSHOTS).getNumChildren() == 1;
+            const bool changed = ! root().isEquivalentTo (twoTakesBefore);
+            project().undo().undo();
+            session->flushPlan();
+            const bool restored = root().isEquivalentTo (twoTakesBefore);
+            return expect (copyOnly && snapshot && changed && restored,
+                           juce::String ("listened on a copy: ") + (copyOnly ? "yes" : "no") + ", snapshot: " + (snapshot ? "yes" : "no")
+                               + ", one undo step: " + (restored ? "yes" : "no"));
+        });
+
+        add ("describe a sound: two ideas from words, each played; Use is one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            main().closePopup();
+            session->selectTrack (idOf (findTrack ("Felt piano")));
+            main().showPopup (std::make_unique<ui::SoundPopup> (*session));
+            auto* panel = dynamic_cast<ui::SoundPopup*> (main().popup());
+            if (panel == nullptr)
+                return juce::String ("the popup did not open");
+            panel->describe ("a warm, very bright pad");
+            const bool ideas = panel->result().changed && panel->result().understood.contains ("very bright");
+            panel->choose (2);
+            const bool used = panel->use();
+            const bool restored = undoBackTo (before);
+            panel = nullptr;
+            main().closePopup();
+            panel = nullptr;
+            main().showPopup (std::make_unique<ui::SoundPopup> (*session));
+            auto* again = dynamic_cast<ui::SoundPopup*> (main().popup());
+            again->describe ("xyzzy");
+            const bool honest = ! again->result().changed && again->result().message.startsWith ("TAKE did not recognise");
+            main().closePopup();
+            return expect (ideas && used && restored && honest, juce::String ("ideas: ") + (ideas ? "yes" : "no") + ", used: " + (used ? "yes" : "no")
+                                                                    + ", says when it knows no word: " + (honest ? "yes" : "no"));
+        });
+
+        add ("plugin ideas: a rack from words, with Listen and Add (one undo step)", [this]
+        {
+            const auto before = root().createCopy();
+            session->selectTrack (idOf (findTrack ("Lead vocal")));
+            main().showPopup (std::make_unique<ui::PluginsPopup> (*session));
+            auto* panel = dynamic_cast<ui::PluginsPopup*> (main().popup());
+            if (panel == nullptr)
+                return juce::String ("the popup did not open");
+            panel->suggest ("warm spacey echo");
+            const int count = panel->numIdeas();
+            panel->listen (0);
+            const bool copyOnly = root().isEquivalentTo (before);
+            const bool added = panel->add (0);
+            const int inserts = findTrack ("Lead vocal").getChildWithName (ids::INSERTS).getNumChildren();
+            main().closePopup();
+            const bool restored = undoBackTo (before);
+            return expect (count == 1 && copyOnly && added && inserts == 1 && restored,
+                           juce::String (count) + " ideas, " + juce::String (inserts) + " plugins after Add");
+        });
+
         add ("after all those edits and undos the song is exactly the demo again", [this]
         {
             return expect (root().isEquivalentTo (original), "something was left changed");
@@ -1354,7 +1435,7 @@ private:
     std::vector<Check> checks;
     size_t next = 0;
     int failures = 0;
-    juce::ValueTree original;
+    juce::ValueTree original, twoTakesBefore;
 };
 
 SelfTest* startSelfTest (const juce::File& logFile, std::function<void (int)> onFinished)

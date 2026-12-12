@@ -103,7 +103,7 @@ juce::String CommandRegistry::tooltip (const juce::String& id) const
 
 juce::StringArray CommandRegistry::menuOrder()
 {
-    return { "File", "Edit", "Region", "Track", "Transport", "Workflows", "View", "Help" };
+    return { "File", "Edit", "Region", "Track", "Transport", "Create", "Workflows", "View", "Help" };
 }
 
 juce::PopupMenu CommandRegistry::menu (const juce::String& menuName) const

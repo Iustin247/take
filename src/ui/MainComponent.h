@@ -6,6 +6,7 @@
 #include "ui/panes/Library.h"
 #include "ui/panes/LowerPane.h"
 #include "ui/panes/Panes.h"
+#include "ui/panes/Popups.h"
 #include "ui/panes/Sheets.h"
 #include "ui/panes/TopBar.h"
 
@@ -34,6 +35,10 @@ public:
     Sheet* sheet() const noexcept { return openSheet.get(); }
     void showSheet (std::unique_ptr<Sheet> sheet);
     void closeSheet();
+    // The floating generating popup (one at a time), or nullptr.
+    FloatingPanel* popup() const noexcept { return openPopup.get(); }
+    void showPopup (std::unique_ptr<FloatingPanel> panel);
+    void closePopup();
     void addComment();
     void editComment (const juce::String& commentId);
 
@@ -100,5 +105,7 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Component::SafePointer<juce::DialogWindow> devicesWindow;
     std::unique_ptr<Sheet> openSheet;
+    std::unique_ptr<FloatingPanel> openPopup;
+    juce::DropShadower popupShadow { juce::DropShadow (juce::Colours::black.withAlpha (0.45f), 18, { 0, 6 }) };
 };
 } // namespace take::ui

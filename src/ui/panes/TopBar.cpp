@@ -266,6 +266,9 @@ TopBar::TopBar (Session& s)
         return m;
     };
 
+    createButton.setValue ("Create");
+    createButton.setTooltip ("Generate: two takes of the song or a part, describe a sound, plugin ideas");
+    createButton.buildMenu = [this] { return session.commands().menu ("Create"); };
     viewButton.setValue ("View");
     viewButton.buildMenu = [this] { return viewMenu(); };
 
@@ -286,10 +289,10 @@ TopBar::TopBar (Session& s)
     };
 
     for (auto* b : std::initializer_list<juce::Component*> { &menuButton, &returnButton, &play, &record, &cycle, &transport, &metronome,
-                                                              &toolButton, &undoButton, &redoButton, &viewButton, &searchButton })
+                                                              &toolButton, &undoButton, &redoButton, &createButton, &viewButton, &searchButton })
         addAndMakeVisible (b);
 
-    for (auto* b : { &menuButton, &toolButton, &viewButton })
+    for (auto* b : { &menuButton, &toolButton, &createButton, &viewButton })
         b->setOnTopBar (true);
     for (auto* b : { &returnButton, &record, &cycle, &metronome, &undoButton, &redoButton, &searchButton })
         b->setOnTopBar (true);
@@ -391,6 +394,8 @@ void TopBar::resized()
     searchButton.setBounds (right.removeFromRight (h));
     right.removeFromRight (gap);
     viewButton.setBounds (right.removeFromRight (82));
+    right.removeFromRight (gap);
+    createButton.setBounds (right.removeFromRight (94));
     right.removeFromRight (gap);
     redoButton.setBounds (right.removeFromRight (h));
     right.removeFromRight (2);

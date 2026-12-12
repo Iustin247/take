@@ -9,6 +9,8 @@
 #include "core/FxTable.h"
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
+#include "ui/Session.h"
+#include "TestUtil.h"
 
 using namespace take;
 using namespace take::ai;
@@ -317,4 +319,25 @@ TEST_CASE ("Model answers are never trusted: clamped, dropped and capped", "[san
     CHECK (layout.macros[0][0].size() == 1);
     CHECK (plugins::numControls (rack) == 3);
     CHECK_FALSE (sanitize::rack (juce::JSON::parse (R"({"devices":[{"fx":"laser"}]})"), notes).isValid());
+}
+
+TEST_CASE ("Generating on the opened demo song, as the app does", "[generate][session]")
+{
+    test::TempDir temp;
+    ui::Session::Options o;
+    o.openAudioDevice = false;
+    o.openMidi = false;
+    o.usePrefs = false;
+    ui::Session session (o);
+    REQUIRE (session.openDemo (temp.dir).wasOk());
+    const auto plan = makePlan (session.root(), {}, WriteMode::NewVersion);
+    INFO (plan.describe());
+    CHECK_FALSE (plan.parts.empty());
+    CHECK ((int) plan.chords.size() >= plan.firstBar + plan.numBars);
+    const auto take = compose (plan, 1);
+    const auto copy = preview (session.project(), take, plan);
+    session.hearCopy (copy, 0);
+    session.pumpAudio (4096);
+    session.stopHearing();
+    CHECK_FALSE (take.parts.empty());
 }

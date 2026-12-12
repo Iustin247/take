@@ -2,6 +2,8 @@
 #include "core/Paths.h"
 #include "core/Automation.h"
 #include "core/Comp.h"
+#include "ai/Generate.h"
+#include "ui/panes/Popups.h"
 #include "ui/panes/SoundDesigner.h"
 #include "core/FxTable.h"
 #include "core/History.h"
@@ -161,6 +163,33 @@ int runScreenshot (const juce::StringArray& args)
                 main.showSheet (std::make_unique<ui::DeliverablesSheet> (session));
             else if (sheet == "recover")
                 main.showSheet (std::make_unique<ui::RecoverSheet> (session, [] (const autosave::Entry&) {}));
+        }
+
+        // Generating: a popup, and a take drawn over the song.
+        std::optional<ai::Plan> shotPlan;
+        std::optional<ai::Take> shotTake;
+        if (args.contains ("--take"))
+        {
+            shotPlan = ai::makePlan (session.root(), {}, ai::WriteMode::NewVersion);
+            shotTake = ai::compose (*shotPlan, 1);
+            session.showTake (&*shotTake, &*shotPlan);
+        }
+        if (const auto popup = argAfter (args, "--popup"); popup.isNotEmpty())
+        {
+            if (popup == "takes")
+                main.showPopup (std::make_unique<ui::TwoTakesPopup> (session));
+            else if (popup == "sound")
+            {
+                main.showPopup (std::make_unique<ui::SoundPopup> (session));
+                if (auto* p = dynamic_cast<ui::SoundPopup*> (main.popup()))
+                    p->describe ("a warm, very bright pad");
+            }
+            else if (popup == "plugins")
+            {
+                main.showPopup (std::make_unique<ui::PluginsPopup> (session));
+                if (auto* p = dynamic_cast<ui::PluginsPopup*> (main.popup()))
+                    p->suggest (argAfter (args, "--query", "warm spacey echo"));
+            }
         }
 
         if (show == "palette")

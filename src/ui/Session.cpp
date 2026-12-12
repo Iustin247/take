@@ -745,6 +745,13 @@ void Session::finishRecording()
 
 // ---- MIDI keyboards --------------------------------------------------------------------------------------
 
+void Session::showTake (const ai::Take* take, const ai::Plan* plan)
+{
+    takeShown = take;
+    planShown = plan;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
 void Session::updateLiveTarget()
 {
     const auto& sel = regionSelection;
@@ -1247,6 +1254,10 @@ void Session::loadPrefs()
         const double scale = obj->getProperty ("textScale");
         if (scale > 0.0)
             Theme::get().setTextScale ((float) scale);
+        if (obj->hasProperty ("notesWith"))
+            notesWith = obj->getProperty ("notesWith").toString().substring (0, 20);
+        if (obj->hasProperty ("wordsWith"))
+            wordsWith = obj->getProperty ("wordsWith").toString().substring (0, 20);
         if (auto* list = obj->getProperty ("workspaces").getArray())
             for (const auto& item : *list)
             {
@@ -1288,6 +1299,8 @@ void Session::savePrefs()
         list.add (juce::var (item));
     }
     obj->setProperty ("workspaces", list);
+    obj->setProperty ("notesWith", notesWith);
+    obj->setProperty ("wordsWith", wordsWith);
     const auto file = paths::uiPrefsFile();
     file.getParentDirectory().createDirectory();
     file.replaceWithText (juce::JSON::toString (juce::var (obj)));

@@ -214,13 +214,21 @@ ArrangementView::ArrangementView (Session& s)
     hScroll.setAutoHide (false);
     vScroll.setAutoHide (true);
 
+    generate.onClick = [this] { session.commands().run ("create.song"); };
     addInstrument.onClick = [this] { session.commands().run ("track.newInstrument"); };
-    addAudio.onClick = [this] { session.commands().run ("track.newAudio"); };
+    addAudio.onClick = [this]
+    {
+        session.commands().run ("track.newAudio");
+        session.setArm (session.selectedTrack(), true);
+    };
+    importFiles.onClick = [this] { session.commands().run ("file.import"); };
+    generate.setTooltip ("Two takes of a whole song, written for you (Ctrl+Shift+G)");
+    importFiles.setTooltip ("Audio or MIDI files as new tracks (Ctrl+I)");
     openDemo.onClick = [this] { session.commands().run ("file.demo"); };
     addInstrument.setTooltip ("A new instrument track with Felt Keys (Ctrl+Alt+M)");
-    addAudio.setTooltip ("A new audio track (Ctrl+Alt+A)");
+    addAudio.setTooltip ("A new audio track, armed for recording (Ctrl+Alt+A)");
     openDemo.setTooltip ("Open Low Water, a short demo song");
-    for (auto* b : { &addInstrument, &addAudio, &openDemo })
+    for (auto* b : { &generate, &addAudio, &addInstrument, &importFiles, &openDemo })
         addChildComponent (b);
 
     rebuildRows();
@@ -409,18 +417,23 @@ void ArrangementView::layoutHeaders()
 void ArrangementView::showEmptyState()
 {
     const bool empty = rowList.empty();
-    for (auto* b : { &addInstrument, &addAudio, &openDemo })
+    const std::initializer_list<SoftButton*> buttons { &generate, &addAudio, &addInstrument, &importFiles };
+    for (auto* b : buttons)
         b->setVisible (empty);
+    openDemo.setVisible (empty);
     if (! empty)
         return;
     const auto lanes = lanesArea();
-    const int w = addInstrument.idealWidth() + addAudio.idealWidth() + openDemo.idealWidth() + 20;
-    auto r = juce::Rectangle<int> (w, 36).withCentre (lanes.getCentre().translated (0, 14));
-    addInstrument.setBounds (r.removeFromLeft (addInstrument.idealWidth()));
-    r.removeFromLeft (10);
-    addAudio.setBounds (r.removeFromLeft (addAudio.idealWidth()));
-    r.removeFromLeft (10);
-    openDemo.setBounds (r);
+    int w = 0;
+    for (auto* b : buttons)
+        w += b->idealWidth() + 10;
+    auto r = juce::Rectangle<int> (w - 10, 36).withCentre (lanes.getCentre().translated (0, 14));
+    for (auto* b : buttons)
+    {
+        b->setBounds (r.removeFromLeft (b->idealWidth()));
+        r.removeFromLeft (10);
+    }
+    openDemo.setBounds (juce::Rectangle<int> (openDemo.idealWidth(), 32).withCentre (lanes.getCentre().translated (0, 62)));
 }
 
 void ArrangementView::updateScrollbars()
@@ -734,6 +747,39 @@ void ArrangementView::paintLanes (juce::Graphics& g)
             if (r.getRight() < lanes.getX() || r.getX() > lanes.getRight())
                 continue;
             paintRegion (g, clip, row.track, r);
+        }
+    }
+
+    // A generated take, drawn as notes over the song (the two takes popup is comparing it).
+    if (const auto* take = session.shownTake(); take != nullptr && session.shownPlan() != nullptr)
+    {
+        const auto& plan = *session.shownPlan();
+        const Tick takeBar = session.tempo().ticksPerBar();
+        const int x1 = xForTick ((Tick) plan.firstBar * takeBar), x2 = xForTick ((Tick) (plan.firstBar + plan.numBars) * takeBar);
+        for (const auto& part : take->parts)
+        {
+            const auto row = rowBounds (part.trackId);
+            if (row.isEmpty())
+                continue;
+            const auto area = juce::Rectangle<int> (x1, row.getY() + 2, x2 - x1, row.getHeight() - 5);
+            g.setColour (c.arrangement.withAlpha (0.82f));
+            g.fillRoundedRectangle (area.toFloat(), Theme::regionRadius);
+            g.setColour (c.accent.withAlpha (0.6f));
+            g.drawRoundedRectangle (area.toFloat().reduced (0.5f), Theme::regionRadius, 1.0f);
+            int lo = 127, hi = 0;
+            for (const auto& n : part.notes)
+            {
+                lo = std::min (lo, n.pitch);
+                hi = std::max (hi, n.pitch);
+            }
+            const float rowH = juce::jmin (4.0f, (float) (area.getHeight() - 8) / (float) juce::jmax (1, hi - lo + 1));
+            g.setColour (c.accent);
+            for (const auto& n : part.notes)
+            {
+                const int nx = xForTick (n.t), nw = juce::jmax (2, xForTick (n.t + n.d) - nx - 1);
+                const float y = (float) area.getBottom() - 4.0f - (float) (n.pitch - lo + 1) * rowH;
+                g.fillRect ((float) nx, y, (float) nw, juce::jmax (1.5f, rowH - 0.5f));
+            }
         }
     }
 

@@ -84,6 +84,7 @@ private:
     DropdownButton toolButton { "Tool" };
     IconButton undoButton { "Undo", Icon::Undo };
     IconButton redoButton { "Redo", Icon::Redo };
+    DropdownButton createButton { "Create" };
     DropdownButton viewButton { "View" };
     IconButton searchButton { "Search", Icon::Search };
     juce::Rectangle<int> titleArea;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/AssetPool.h"
+#include "ai/Service.h"
 #include "core/AutoSave.h"
 #include "core/MidiRules.h"
 #include "engine/MidiDevices.h"
@@ -153,6 +154,18 @@ public:
     void stopHearing();
     bool isHearingCopy() const noexcept { return hearing; }
 
+    // ---- generating (spec section 10) ------------------------------------------------------------------
+    ai::Service& ai() noexcept { return aiService; }
+    // The "With" choice, remembered separately for notes and for words (in ui.json).
+    juce::String noteEngine() const { return notesWith; }
+    juce::String wordEngine() const { return wordsWith; }
+    void setNoteEngine (const juce::String& key) { notesWith = key; savePrefs(); }
+    void setWordEngine (const juce::String& key) { wordsWith = key; savePrefs(); }
+    // The take drawn over the song while a two-takes popup shows it (owned by the popup), or nullptr.
+    void showTake (const ai::Take* take, const ai::Plan* plan);
+    const ai::Take* shownTake() const noexcept { return takeShown; }
+    const ai::Plan* shownPlan() const noexcept { return planShown; }
+
     // ---- MIDI keyboards (spec section 8) ----------------------------------------------------------------
     MidiDevices& midiDevices() noexcept { return *midi; }
     juce::String liveTarget() const { return liveTargetId; }          // "designer", a track id, or empty
@@ -262,6 +275,10 @@ private:
     std::vector<Workspace> ownWorkspaces;
     juce::String workspace;
 
+    ai::Service aiService;
+    juce::String notesWith = "model", wordsWith = "builtin";
+    const ai::Take* takeShown = nullptr;
+    const ai::Plan* planShown = nullptr;
     std::unique_ptr<MidiDevices> midi;
     MidiLearn learn;
     MidiCapture capture;

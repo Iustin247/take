@@ -187,6 +187,26 @@ void MainComponent::showSheet (std::unique_ptr<Sheet> sheet)
     openSheet->grabKeyboardFocus();
 }
 
+void MainComponent::showPopup (std::unique_ptr<FloatingPanel> panel)
+{
+    closePopup();
+    openPopup = std::move (panel);
+    openPopup->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->closePopup(); }); };
+    popupShadow.setOwner (openPopup.get());
+    addAndMakeVisible (*openPopup);
+    // Top right, under the top bar; it can be dragged anywhere.
+    openPopup->setTopRightPosition (getWidth() - 24, Theme::topBarHeight + 16);
+}
+
+void MainComponent::closePopup()
+{
+    if (openPopup == nullptr)
+        return;
+    popupShadow.setOwner (nullptr);
+    removeChildComponent (openPopup.get());
+    openPopup.reset();
+}
+
 void MainComponent::closeSheet()
 {
     if (openSheet == nullptr)
@@ -214,6 +234,7 @@ void MainComponent::documentReplaced()
 {
     commandPalette.close();
     closeSheet();
+    closePopup();
 }
 
 // ---- dialogs --------------------------------------------------------------------------------------------
@@ -857,6 +878,31 @@ void MainComponent::registerCommands()
     add ("view.text.larger", "Larger text", "View", {}, [&s] { s.setTextScale (Theme::get().textScale() + 0.1f); },
          [] { return Theme::get().textScale() < 1.35f; });
 
+    // ---- Create (spec section 10)
+    add ("create.song.song", "Two takes for the song...", "Create", { key ('G', ctrlShift()) },
+         [this] { showPopup (std::make_unique<TwoTakesPopup> (session, ai::WriteMode::NewVersion)); }, {}, {}, true);
+    add ("create.song.part", "Two takes for one part...", "Create", { key ('G', ctrlAlt()) },
+         [this] { showPopup (std::make_unique<TwoTakesPopup> (session, ai::WriteMode::Part, ai::Role::Bass)); }, {}, {}, true);
+    add ("create.words.sound", "Describe a sound...", "Create", {}, [this] { showPopup (std::make_unique<SoundPopup> (session)); }, {}, {}, true);
+    add ("create.words.plugins", "Plugin ideas...", "Create", {}, [this] { showPopup (std::make_unique<PluginsPopup> (session)); }, {}, {}, true);
+    add ("region.generation.takesHere", "Two takes for these bars...", "Region", {}, [this]
+    {
+        auto panel = std::make_unique<TwoTakesPopup> (session, ai::WriteMode::NewVersion);
+        const auto bar = session.tempo().ticksPerBar();
+        Tick a = std::numeric_limits<Tick>::max(), b = 0;
+        for (const auto& r : edits::findRegions (session.root(), selection()))
+        {
+            a = std::min (a, doc::getTick (r, ids::start));
+            b = std::max (b, doc::getTick (r, ids::start) + doc::getTick (r, ids::length));
+        }
+        ai::Where w;
+        w.kind = ai::Where::Kind::Bars;
+        w.firstBar = (int) (a / bar);
+        w.numBars = std::max (1, (int) ((b + bar - 1) / bar) - w.firstBar);
+        panel->setWhere (w);
+        showPopup (std::move (panel));
+    }, [this] { return hasSelection(); }, {}, true);
+
     // ---- Workflows (each previews a table before changing anything)
     for (const auto& w : workflows::all())
     {
@@ -1329,5 +1375,9 @@ juce::PopupMenu MainComponent::regionMenu()
 
     m.addSeparator();
     add (m, "edit.delete");
+    m.addSeparator();
+    juce::PopupMenu generation;
+    add (generation, "region.takesHere");
+    m.addSubMenu ("Generation", generation);
     return m;
 }} // namespace take::ui

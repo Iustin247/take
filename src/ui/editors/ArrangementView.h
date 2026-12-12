@@ -133,7 +133,8 @@ private:
     std::unique_ptr<juce::TextEditor> renameEditor;
     juce::String renamingId;
 
-    SoftButton addInstrument { "Add instrument", true }, addAudio { "Add audio track" }, openDemo { "Open the demo song" };
+    SoftButton generate { "Generate", true }, addAudio { "Record audio" }, addInstrument { "Add instrument" }, importFiles { "Import files" },
+        openDemo { "Open the demo song" };
 
     Drag drag = Drag::None;
     juce::Point<int> pressPos;
