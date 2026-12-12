@@ -4,6 +4,7 @@
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
 #include "core/SmartControls.h"
+#include "ai/Worker.h"
 #include "engine/Dsp.h"
 #include "engine/Import.h"
 #include "engine/OfflineRenderer.h"
@@ -17,6 +18,9 @@ Session::Session (Options o)
 {
     if (options.usePrefs)
         loadPrefs();
+
+    // The music model on this PC (its worker starts only when it is used).
+    aiService.add (std::make_unique<ai::WorkerNotes> (ai::WorkerNotes::defaultConfig()));
 
     // MIDI keyboards: every input now, new ones as they appear.
     midi = options.openMidi ? std::make_unique<MidiDevices> (audioEngine)

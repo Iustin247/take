@@ -365,6 +365,32 @@ Plan makePlan (const juce::ValueTree& project, const Where& where, WriteMode mod
     std::stable_sort (plan.parts.begin(), plan.parts.end(), [] (const Part& a, const Part& b) { return (int) a.role < (int) b.role; });
     if (plan.parts.size() > 12)
         plan.parts.resize (12);
+
+    // The music already there, from 8 bars before the range to its end.
+    const Tick contextFrom = std::max<Tick> (0, from - 8 * bar);
+    const double ticksPerBeat = (double) tempo.ticksPerBeat();
+    for (const auto& t : doc::container (project, ids::TRACKS))
+    {
+        const auto kind = doc::kindOf (t);
+        if ((kind != TrackKind::Midi && kind != TrackKind::Drums) || (bool) t.getProperty (ids::mute, false))
+            continue;
+        const auto role = roleOfTrack (t);
+        for (const auto& clip : t.getChildWithName (ids::CLIPS))
+        {
+            if ((bool) clip.getProperty (ids::mute, false) || clip.getProperty (ids::pattern).toString().isNotEmpty())
+                continue;
+            const Tick start = doc::getTick (clip, ids::start), offset = doc::getTick (clip, ids::offset), length = doc::getTick (clip, ids::length);
+            for (const auto& n : doc::activeTake (clip))
+            {
+                const Tick nt = doc::getTick (n, ids::t);
+                const Tick songT = start + nt - offset;
+                if (! n.hasType (ids::NOTE) || nt < offset || nt >= offset + length || songT < contextFrom || songT >= to || plan.context.size() >= 4000)
+                    continue;
+                plan.context.push_back ({ role, juce::jlimit (0, 127, (int) n.getProperty (ids::p) + (int) clip.getProperty (ids::transpose, 0)),
+                                          (double) (songT - from) / ticksPerBeat, (double) std::max<Tick> (1, doc::getTick (n, ids::d)) / ticksPerBeat });
+            }
+        }
+    }
     return plan;
 }
 

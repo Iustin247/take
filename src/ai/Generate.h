@@ -51,6 +51,14 @@ namespace ai
         juce::String trackName;
     };
 
+    // Music already in the song, for an engine that listens to it (beats from the plan's first bar).
+    struct ContextNote
+    {
+        Role role = Role::Keys;
+        int pitch = 60;
+        double startBeats = 0.0, lengthBeats = 0.25;
+    };
+
     struct Plan
     {
         double bpm = 120.0;
@@ -66,6 +74,7 @@ namespace ai
         juce::String besideTrack;                // WriteMode::Part
         juce::String prompt;
         bool emptySong = false;
+        std::vector<ContextNote> context;        // up to 8 bars before the range, and inside it
 
         int totalBars() const;
         const Section* sectionAt (int bar) const;

@@ -98,12 +98,17 @@ file(GLOB_RECURSE TAKE_APP_SOURCES CONFIGURE_DEPENDS src/app/*.cpp src/app/*.h)
 target_sources(Take PRIVATE ${TAKE_APP_SOURCES})
 target_link_libraries(Take PRIVATE take_ui juce::juce_recommended_warning_flags)
 set_target_properties(Take PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+# The Python worker sits next to Take.exe (it runs only the music model; TAKE works without it).
+add_custom_command(TARGET Take POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/worker/take_worker" "${CMAKE_BINARY_DIR}/worker/take_worker")
 
 # --------------------------------------------------------------------------------------------------
 if(TAKE_BUILD_TESTS)
     file(GLOB_RECURSE TAKE_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp tests/*.h)
     add_executable(take_tests ${TAKE_TEST_SOURCES})
     target_link_libraries(take_tests PRIVATE take_ui Catch2::Catch2 juce::juce_recommended_warning_flags)
+    # Tests run the worker (with its fake engine) from the source tree.
+    target_compile_definitions(take_tests PRIVATE TAKE_WORKER_DIR="${CMAKE_SOURCE_DIR}/worker")
     enable_testing()
     add_test(NAME take_tests COMMAND take_tests)
 endif()
