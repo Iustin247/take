@@ -2,6 +2,8 @@
 
 #include "ui/Session.h"
 #include "ui/editors/ArrangementView.h"
+#include "ui/panes/Inspector.h"
+#include "ui/panes/LowerPane.h"
 #include "ui/panes/Panes.h"
 #include "ui/panes/TopBar.h"
 
@@ -23,9 +25,14 @@ public:
     ArrangementView& arrangement() noexcept { return arrange; }
     CommandPalette& palette() noexcept { return commandPalette; }
     StatusBar& statusBar() noexcept { return status; }
+    Inspector& inspectorPane() noexcept { return inspector; }
+    LowerPaneView& lowerPane() noexcept { return lower; }
+
+    // The region menu for the selection, showing only what fits it (right-click, the more button, Shift+F10).
+    juce::PopupMenu regionMenu();
 
     // The panes that can be shown on their own (screenshot mode, View menu).
-    static juce::StringArray paneNames() { return { "arrangement" }; }
+    static juce::StringArray paneNames() { return { "arrangement", "inspector", "lower" }; }
     juce::Component* paneNamed (const juce::String& name);
 
     // Asks before throwing away unsaved edits; calls `then` unless the user cancels.
@@ -39,6 +46,17 @@ private:
     void registerCommands();
     void appearanceChanged() override;
     void documentReplaced() override;
+    void viewChanged() override { resized(); }
+    void registerRegionCommands();
+    void askTempo();
+
+    struct Kinds
+    {
+        bool audio = false, midi = false, pattern = false;
+    };
+    Kinds selectionKinds() const;
+    juce::Array<juce::ValueTree> selectedOf (bool audio, bool midi, bool pattern) const;
+    void reportResults (const juce::StringArray& messages);
 
     void chooseOpen();
     void chooseSaveAs (std::function<void()> after);
@@ -55,7 +73,12 @@ private:
     Session& session;
     TakeLookAndFeel lookAndFeel;
     TopBar top;
+    Inspector inspector;
     ArrangementView arrange;
+    LowerPaneView lower;
+    GapHandle sideGap, lowerGap;
+    int dragStartWidth = 0, dragStartHeight = 0;
+    std::uint64_t humanizeSeed = 1;
     StatusBar status;
     CornerOverlay corners;
     CommandPalette commandPalette;

@@ -25,7 +25,8 @@ private:
     ui::MainComponent* main = nullptr;
 };
 
-// --screenshot out.png [--size WxH] [--show window|arrangement|palette|empty] [--theme graphite|ivory] [--text 1.0]
+// --screenshot out.png [--size WxH] [--show window|arrangement|inspector|lower|palette|empty] [--theme graphite|ivory]
+//              [--text 1.0] [--inspector] [--lower editor|mixer|none] [--region "Region name"] [--query text]
 // Renders offscreen with the demo song, in temporary folders. Returns the process exit code.
 int runScreenshot (const juce::StringArray& args);
 

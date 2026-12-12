@@ -979,7 +979,9 @@ void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int 
 
         if (clicks >= 2)
         {
-            startRename (id);
+            // Double-click opens the region in the editor (F2 renames).
+            session.selectRegions ({ id });
+            session.setLowerPane (LowerPane::Editor);
             return;
         }
 
@@ -1211,6 +1213,8 @@ void ArrangementView::mouseMagnify (const juce::MouseEvent& e, float scaleFactor
 
 juce::PopupMenu ArrangementView::regionMenu()
 {
+    if (regionMenuProvider)
+        return regionMenuProvider();
     auto& commands = session.commands();
     juce::PopupMenu m;
     auto add = [&] (const juce::String& id)

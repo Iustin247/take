@@ -1,6 +1,9 @@
 #include "ui/MainComponent.h"
 #include "core/Patch.h"
+#include "core/NoteEdits.h"
+#include "core/PatternEdits.h"
 #include "core/RegionEdits.h"
+#include "engine/RegionProcessing.h"
 #include "engine/OfflineRenderer.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -55,15 +58,26 @@ namespace
 } // namespace
 
 MainComponent::MainComponent (Session& s)
-    : session (s), top (s), arrange (s), status (s), commandPalette (s)
+    : session (s), top (s), inspector (s), arrange (s), lower (s),
+      sideGap (true, [this] { dragStartWidth = session.inspectorWidth(); },
+               [this] (int d) { session.setPaneSizes (dragStartWidth + (session.inspectorOnRight() ? -d : d), session.lowerHeight()); }),
+      lowerGap (false, [this] { dragStartHeight = session.lowerHeight(); },
+                [this] (int d) { session.setPaneSizes (session.inspectorWidth(), dragStartHeight - d); }),
+      status (s), commandPalette (s)
 {
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     setLookAndFeel (&lookAndFeel);
     session.addListener (this);
     registerCommands();
+    registerRegionCommands();
+    arrange.regionMenuProvider = [this] { return regionMenu(); };
 
     addAndMakeVisible (top);
+    addChildComponent (inspector);
     addAndMakeVisible (arrange);
+    addChildComponent (lower);
+    addChildComponent (sideGap);
+    addChildComponent (lowerGap);
     addAndMakeVisible (status);
     addAndMakeVisible (corners);
     addChildComponent (commandPalette);
@@ -85,6 +99,10 @@ juce::Component* MainComponent::paneNamed (const juce::String& name)
 {
     if (name == "arrangement")
         return &arrange;
+    if (name == "inspector")
+        return &inspector;
+    if (name == "lower")
+        return &lower;
     return nullptr;
 }
 
@@ -99,9 +117,38 @@ void MainComponent::resized()
     top.setBounds (r.removeFromTop (Theme::topBarHeight));
     status.setBounds (r.removeFromBottom (Theme::statusHeight).reduced (Theme::gap, 0));
     auto panes = r.reduced (Theme::gap).withTrimmedBottom (-Theme::gap / 2);
+    juce::Array<juce::Rectangle<int>> paneBounds;
+
+    // Inspector at the side, then the lower pane under the arrangement. The gaps between them resize.
+    const bool showInspector = session.inspectorShown();
+    inspector.setVisible (showInspector);
+    sideGap.setVisible (showInspector);
+    if (showInspector)
+    {
+        const int w = juce::jlimit (220, juce::jmax (220, panes.getWidth() / 2), session.inspectorWidth());
+        const auto area = session.inspectorOnRight() ? panes.removeFromRight (w) : panes.removeFromLeft (w);
+        const auto gap = session.inspectorOnRight() ? panes.removeFromRight (Theme::gap) : panes.removeFromLeft (Theme::gap);
+        inspector.setBounds (area);
+        sideGap.setBounds (gap);
+        paneBounds.add (area);
+    }
+
+    const bool showLower = session.lowerPane() != LowerPane::None;
+    lower.setVisible (showLower);
+    lowerGap.setVisible (showLower);
+    if (showLower)
+    {
+        const int h = juce::jlimit (160, juce::jmax (160, panes.getHeight() - 180), session.lowerHeight());
+        const auto area = panes.removeFromBottom (h);
+        lowerGap.setBounds (panes.removeFromBottom (Theme::gap));
+        lower.setBounds (area);
+        paneBounds.add (area);
+    }
+
     arrange.setBounds (panes);
+    paneBounds.add (panes);
     corners.setBounds (getLocalBounds());
-    corners.setPaneBounds ({ arrange.getBounds() });
+    corners.setPaneBounds (paneBounds);
 
     const int paletteWidth = juce::jmin (600, getWidth() - 80);
     commandPalette.setBounds ((getWidth() - paletteWidth) / 2, Theme::topBarHeight + 30, paletteWidth, commandPalette.idealHeight());
@@ -627,4 +674,400 @@ void MainComponent::registerCommands()
 
     reg.onCommandRun = [this] (const juce::String&) { top.repaint(); };
 }
-} // namespace take::ui
+
+// ---- the region menu and its commands ------------------------------------------------------------------
+
+MainComponent::Kinds MainComponent::selectionKinds() const
+{
+    Kinds k;
+    for (const auto& r : edits::findRegions (session.root(), session.selectedRegions()))
+    {
+        const auto kind = doc::kindOf (doc::trackOf (r));
+        if (kind == TrackKind::Audio)
+            k.audio = true;
+        else if (kind == TrackKind::Drums && r.getProperty (ids::pattern).toString().isNotEmpty())
+            k.pattern = true;
+        else if (kind != TrackKind::Group)
+            k.midi = true;
+    }
+    return k;
+}
+
+juce::Array<juce::ValueTree> MainComponent::selectedOf (bool audio, bool midi, bool pattern) const
+{
+    juce::Array<juce::ValueTree> result;
+    for (const auto& r : edits::findRegions (session.root(), session.selectedRegions()))
+    {
+        const auto kind = doc::kindOf (doc::trackOf (r));
+        const bool isPattern = kind == TrackKind::Drums && r.getProperty (ids::pattern).toString().isNotEmpty();
+        if ((audio && kind == TrackKind::Audio) || (pattern && isPattern) || (midi && ! isPattern && kind != TrackKind::Audio && kind != TrackKind::Group))
+            result.add (r);
+    }
+    return result;
+}
+
+void MainComponent::reportResults (const juce::StringArray& messages)
+{
+    juce::StringArray unique;
+    for (const auto& m : messages)
+        unique.addIfNotAlreadyThere (m);
+    session.setStatus (unique.joinIntoString (" "));
+}
+
+void MainComponent::askTempo()
+{
+    const auto regions = selectedOf (true, false, false);
+    if (regions.isEmpty())
+        return;
+    const double detected = processing::detectTempo (session.project(), session.assets(), regions[0]);
+    auto* box = new juce::AlertWindow ("Change the region's tempo",
+                                       detected > 0.0 ? "TAKE hears this region at " + juce::String (detected, 1) + " BPM. Play it at:"
+                                                      : juce::String ("TAKE could not hear a steady tempo in this region, so it will be treated as "
+                                                                      + juce::String (session.tempo().bpm(), 1) + " BPM. Play it at:"),
+                                       juce::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("bpm", juce::String (session.tempo().bpm(), 1), "New tempo (BPM)");
+    box->addButton ("Change", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    const double from = detected > 0.0 ? detected : session.tempo().bpm();
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, from] (int choice)
+    {
+        if (choice != 1)
+            return;
+        const double to = box->getTextEditorContents ("bpm").getDoubleValue();
+        if (to < 20.0 || to > 400.0)
+        {
+            session.setStatus ("A tempo between 20 and 400 BPM, please.");
+            return;
+        }
+        session.project().beginGesture ("Change tempo");
+        juce::StringArray messages;
+        for (auto r : selectedOf (true, false, false))
+            messages.add (processing::matchTempo (session.project(), session.assets(), r, from, to).message);
+        reportResults (messages);
+    }), true);
+}
+
+void MainComponent::registerRegionCommands()
+{
+    auto& reg = session.commands();
+    auto add = [&reg] (const juce::String& id, const juce::String& name, juce::Array<juce::KeyPress> keys,
+                       std::function<void()> run, std::function<bool()> enabled, bool opensWindow = false)
+    {
+        juce::StringArray parts;
+        parts.addTokens (id, ".", {});
+        Command c;
+        c.id = parts.size() == 3 ? parts[0] + "." + parts[2] : id;
+        c.group = parts.size() == 3 ? parts[1] : parts[0];
+        c.name = name;
+        c.menu = parts[0] == "view" ? "View" : "Region";
+        c.keys = std::move (keys);
+        c.run = std::move (run);
+        c.enabled = std::move (enabled);
+        c.opensWindow = opensWindow;
+        reg.add (std::move (c));
+    };
+
+    auto hasAudio = [this] { return selectionKinds().audio; };
+    auto hasMidi = [this] { return selectionKinds().midi; };
+    auto hasPattern = [this] { return selectionKinds().pattern; };
+    auto hasRenderable = [this] { const auto k = selectionKinds(); return k.midi || k.pattern; };
+    auto selected = [this] { return hasSelection(); };
+
+    // Runs a processing step over the selected regions of a kind, as one undo step.
+    auto overRegions = [this] (const juce::String& undoName, bool audio, bool midi, bool pattern,
+                               std::function<processing::Result (juce::ValueTree)> fn)
+    {
+        return [this, undoName, audio, midi, pattern, fn]
+        {
+            session.project().beginGesture (undoName);
+            juce::StringArray messages;
+            for (auto r : selectedOf (audio, midi, pattern))
+                messages.add (fn (r).message);
+            reportResults (messages);
+        };
+    };
+    auto& project = session.project();
+    juce::ignoreUnused (project);
+    auto& s = session;
+
+    add ("region.open.open", "Open in the editor", { key (juce::KeyPress::returnKey) }, [this]
+    {
+        session.setLowerPane (LowerPane::Editor);
+    }, selected);
+
+    // ---- audio
+    add ("region.audio.detectTempo", "Detect tempo", {}, [this]
+    {
+        juce::StringArray messages;
+        for (const auto& r : selectedOf (true, false, false))
+        {
+            const double bpm = processing::detectTempo (session.project(), session.assets(), r);
+            messages.add (r.getProperty (ids::name).toString() + ": " + (bpm > 0.0 ? juce::String (bpm, 1) + " BPM." : juce::String ("no steady tempo heard.")));
+        }
+        reportResults (messages);
+    }, hasAudio);
+    add ("region.audio.matchTempo", "Match the song's tempo", {}, overRegions ("Match tempo", true, false, false, [&s] (juce::ValueTree r)
+    {
+        const double bpm = processing::detectTempo (s.project(), s.assets(), r);
+        if (bpm <= 0.0)
+        {
+            processing::Result result;
+            result.message = r.getProperty (ids::name).toString() + ": no steady tempo heard, so nothing changed.";
+            return result;
+        }
+        return processing::matchTempo (s.project(), s.assets(), r, bpm, s.tempo().bpm());
+    }), hasAudio);
+    add ("region.audio.changeTempo", "Change tempo...", {}, [this] { askTempo(); }, hasAudio, true);
+    add ("region.speed.halfSpeed", "Half speed, pitch kept", {}, overRegions ("Speed", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::changeSpeed (s.project(), s.assets(), r, 0.5, true); }), hasAudio);
+    add ("region.speed.doubleSpeed", "Double speed, pitch kept", {}, overRegions ("Speed", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::changeSpeed (s.project(), s.assets(), r, 2.0, true); }), hasAudio);
+    add ("region.speed.tapeHalf", "Half speed, tape style", {}, overRegions ("Speed", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::changeSpeed (s.project(), s.assets(), r, 0.5, false); }), hasAudio);
+    add ("region.speed.tapeDouble", "Double speed, tape style", {}, overRegions ("Speed", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::changeSpeed (s.project(), s.assets(), r, 2.0, false); }), hasAudio);
+    add ("region.pitch.pitchUp", "Pitch up a semitone", {}, overRegions ("Pitch shift", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::pitchShift (s.project(), s.assets(), r, 1.0); }), hasAudio);
+    add ("region.pitch.pitchDown", "Pitch down a semitone", {}, overRegions ("Pitch shift", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::pitchShift (s.project(), s.assets(), r, -1.0); }), hasAudio);
+    add ("region.level.normalize", "Normalize", {}, overRegions ("Normalize", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::normalize (s.project(), s.assets(), r); }), hasAudio);
+    add ("region.cut.splitTransients", "Split at transients", {}, overRegions ("Split at transients", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::splitAtTransients (s.project(), s.assets(), r, 0.5); }), hasAudio);
+    add ("region.cut.removeSilence", "Remove silence", {}, overRegions ("Remove silence", true, false, false, [&s] (juce::ValueTree r)
+        { return processing::removeSilence (s.project(), s.assets(), r, -45.0, 0.25); }), hasAudio);
+
+    // ---- both
+    add ("region.order.reverse", "Reverse", {}, [this]
+    {
+        session.project().beginGesture ("Reverse");
+        juce::StringArray messages;
+        for (auto r : selectedOf (true, false, false))
+            messages.add (processing::reverse (session.project(), session.assets(), r).message);
+        juce::StringArray midiIds;
+        for (const auto& r : selectedOf (false, true, false))
+            midiIds.add (r.getProperty (ids::id).toString());
+        if (notes::reverse (session.project(), midiIds) > 0)
+            messages.add ("Reversed the notes.");
+        reportResults (messages);
+    }, [hasAudio, hasMidi] { return hasAudio() || hasMidi(); });
+
+    // ---- MIDI
+    auto midiOp = [this] (const juce::String& undoName, std::function<int (Project&, const juce::StringArray&)> fn, juce::String done)
+    {
+        return [this, undoName, fn, done]
+        {
+            juce::StringArray ids;
+            for (const auto& r : selectedOf (false, true, false))
+                ids.add (r.getProperty (take::ids::id).toString());
+            session.project().beginGesture (undoName);
+            session.setStatus (fn (session.project(), ids) > 0 ? done : juce::String ("Nothing changed: the regions are locked."));
+        };
+    };
+    add ("region.notes.velocityUp", "Louder notes (+10%)", {}, midiOp ("Velocity", [] (Project& p, const juce::StringArray& i) { return notes::scaleVelocity (p, i, 1.1); }, "Notes are 10% louder."), hasMidi);
+    add ("region.notes.velocityDown", "Softer notes (-10%)", {}, midiOp ("Velocity", [] (Project& p, const juce::StringArray& i) { return notes::scaleVelocity (p, i, 0.9); }, "Notes are 10% softer."), hasMidi);
+    add ("region.notes.doubleSpeedNotes", "Double speed", {}, midiOp ("Double speed", [] (Project& p, const juce::StringArray& i) { return notes::changeSpeed (p, i, 2.0); }, "Played twice as fast."), hasMidi);
+    add ("region.notes.halfSpeedNotes", "Half speed", {}, midiOp ("Half speed", [] (Project& p, const juce::StringArray& i) { return notes::changeSpeed (p, i, 0.5); }, "Played half as fast."), hasMidi);
+    add ("region.notes.humanize", "Humanize", {}, [this]
+    {
+        juce::StringArray ids;
+        for (const auto& r : selectedOf (false, true, false))
+            ids.add (r.getProperty (take::ids::id).toString());
+        session.project().beginGesture ("Humanize");
+        notes::humanize (session.project(), ids, 15, 8, humanizeSeed++);
+        session.setStatus ("Moved each note a little (up to 15 ticks) and varied its velocity.");
+    }, hasMidi);
+    add ("region.notes.legato", "Legato", {}, midiOp ("Legato", [] (Project& p, const juce::StringArray& i) { return notes::legato (p, i); }, "Each note now lasts until the next one."), hasMidi);
+
+    // ---- MIDI and patterns
+    add ("region.render.bounce", "Bounce to audio", {}, overRegions ("Bounce to audio", false, true, true, [&s] (juce::ValueTree r)
+        { return processing::bounceRegion (s.project(), s.assets(), r); }), hasRenderable);
+
+    // ---- patterns
+    add ("region.pattern.makeUnique", "Make the pattern unique", {}, [this]
+    {
+        session.project().beginGesture ("Make unique");
+        for (auto r : selectedOf (false, false, true))
+            patterns::makeUnique (session.project(), r);
+        session.setStatus ("The selected regions now have their own patterns.");
+    }, hasPattern);
+    add ("region.pattern.clearPattern", "Clear the pattern", {}, [this]
+    {
+        session.project().beginGesture ("Clear pattern");
+        for (auto r : selectedOf (false, false, true))
+        {
+            // A shared pattern is copied first, so other regions keep theirs.
+            auto p = patterns::patternAtBar (session.root(), r, 0);
+            if (patterns::usersOf (session.root(), p.getProperty (ids::id).toString()) > 1)
+                p = patterns::makeUnique (session.project(), r);
+            if (p.isValid())
+            {
+                PatternData empty;
+                for (auto& row : empty.level)
+                    row.fill (0);
+                patterns::write (session.project(), p, empty);
+            }
+        }
+        session.setStatus ("Cleared. Shared patterns were copied first, so other regions are unchanged.");
+    }, hasPattern);
+
+    // ---- view: panes
+    add ("view.panes.inspector", "Inspector", { key ('I') }, [this] { session.showInspector (! session.inspectorShown()); }, {});
+    add ("view.panes.editor", "Editor", { key ('E') }, [this]
+    {
+        session.setLowerPane (session.lowerPane() == LowerPane::Editor ? LowerPane::None : LowerPane::Editor);
+    }, {});
+    add ("view.panes.mixer", "Mixer", { key ('X') }, [this]
+    {
+        session.setLowerPane (session.lowerPane() == LowerPane::Mixer ? LowerPane::None : LowerPane::Mixer);
+    }, {});
+    add ("view.panes.arrangementOnly", "Arrangement only", { key ('A') }, [this]
+    {
+        session.showInspector (false);
+        session.setLowerPane (LowerPane::None);
+    }, {});
+    add ("view.panes.inspectorRight", "Inspector on the right", {}, [this] { session.setInspectorOnRight (! session.inspectorOnRight()); }, {});
+
+    // Ticks for the pane toggles.
+    reg.edit ("view.inspector")->ticked = [this] { return session.inspectorShown(); };
+    reg.edit ("view.editor")->ticked = [this] { return session.lowerPane() == LowerPane::Editor; };
+    reg.edit ("view.mixer")->ticked = [this] { return session.lowerPane() == LowerPane::Mixer; };
+    reg.edit ("view.inspectorRight")->ticked = [this] { return session.inspectorOnRight(); };
+}
+
+juce::PopupMenu MainComponent::regionMenu()
+{
+    auto& commands = session.commands();
+    juce::PopupMenu m;
+    auto add = [&commands] (juce::PopupMenu& menu, const juce::String& id)
+    {
+        juce::PopupMenu::Item item (commands.nameOf (id));
+        item.isEnabled = commands.isEnabled (id);
+        item.isTicked = commands.isTicked (id);
+        item.shortcutKeyDescription = commands.shortcutText (id);
+        item.action = [&commands, id] { commands.run (id); };
+        menu.addItem (item);
+    };
+
+    add (m, "region.open");
+    add (m, "region.rename");
+    add (m, "region.mute");
+    add (m, "region.lock");
+    m.addSeparator();
+    add (m, "edit.duplicate");
+    add (m, "region.repeat");
+    add (m, "edit.split");
+
+    const auto k = selectionKinds();
+    const bool onlyAudio = k.audio && ! k.midi && ! k.pattern;
+    const bool onlyMidi = k.midi && ! k.audio && ! k.pattern;
+    const bool onlyPattern = k.pattern && ! k.audio && ! k.midi;
+    auto& s = session;
+
+    if (onlyAudio)
+    {
+        m.addSeparator();
+        juce::PopupMenu tempo;
+        for (const auto* id : { "region.detectTempo", "region.matchTempo", "region.changeTempo" })
+            add (tempo, id);
+        m.addSubMenu ("Tempo", tempo);
+
+        juce::PopupMenu speed;
+        for (double v : { 0.5, 0.75, 1.25, 1.5, 2.0 })
+            speed.addItem (juce::String (juce::roundToInt (v * 100)) + "%, pitch kept", [this, v]
+            {
+                session.project().beginGesture ("Speed");
+                juce::StringArray messages;
+                for (auto r : selectedOf (true, false, false))
+                    messages.add (processing::changeSpeed (session.project(), session.assets(), r, v, true).message);
+                reportResults (messages);
+            });
+        speed.addSeparator();
+        for (double v : { 0.5, 0.75, 1.25, 1.5, 2.0 })
+            speed.addItem (juce::String (juce::roundToInt (v * 100)) + "%, tape style", [this, v]
+            {
+                session.project().beginGesture ("Speed");
+                juce::StringArray messages;
+                for (auto r : selectedOf (true, false, false))
+                    messages.add (processing::changeSpeed (session.project(), session.assets(), r, v, false).message);
+                reportResults (messages);
+            });
+        m.addSubMenu ("Speed", speed);
+
+        juce::PopupMenu pitch;
+        for (int st : { 12, 7, 5, 2, 1, -1, -2, -5, -7, -12 })
+            pitch.addItem ((st > 0 ? "+" : "") + juce::String (st) + " semitone" + (std::abs (st) == 1 ? "" : "s"), [this, st]
+            {
+                session.project().beginGesture ("Pitch shift");
+                juce::StringArray messages;
+                for (auto r : selectedOf (true, false, false))
+                    messages.add (processing::pitchShift (session.project(), session.assets(), r, st).message);
+                reportResults (messages);
+            });
+        m.addSubMenu ("Pitch shift", pitch);
+
+        juce::PopupMenu fades;
+        for (const auto* id : { "region.inLonger", "region.inShorter", "region.outLonger", "region.outShorter" })
+            add (fades, id);
+        m.addSubMenu ("Fades", fades);
+        juce::PopupMenu level;
+        for (const auto* id : { "region.normalize", "region.gainUp", "region.gainDown" })
+            add (level, id);
+        m.addSubMenu ("Gain", level);
+        add (m, "region.reverse");
+        add (m, "region.splitTransients");
+        add (m, "region.removeSilence");
+    }
+    else if (onlyMidi)
+    {
+        m.addSeparator();
+        add (m, "region.quantize");
+        juce::PopupMenu transpose;
+        for (const auto* id : { "region.transposeUp", "region.transposeDown" })
+            add (transpose, id);
+        m.addSubMenu ("Transpose", transpose);
+        juce::PopupMenu velocity;
+        for (const auto* id : { "region.velocityUp", "region.velocityDown" })
+            add (velocity, id);
+        m.addSubMenu ("Velocity", velocity);
+        for (const auto* id : { "region.doubleSpeedNotes", "region.halfSpeedNotes", "region.humanize", "region.legato", "region.reverse", "region.bounce" })
+            add (m, id);
+    }
+    else if (onlyPattern)
+    {
+        m.addSeparator();
+        add (m, "region.makeUnique");
+        add (m, "region.clearPattern");
+
+        // Pad sounds: choose a factory sound for each pad.
+        juce::PopupMenu pads;
+        const auto regions = selectedOf (false, false, true);
+        if (! regions.isEmpty())
+        {
+            auto rows = doc::trackOf (regions[0]).getChildWithName (ids::ROWS);
+            for (int i = 0; i < rows.getNumChildren(); ++i)
+            {
+                auto row = rows.getChild (i);
+                juce::PopupMenu sounds;
+                for (const auto& sound : factorySounds())
+                {
+                    const auto name = sound.name;
+                    sounds.addItem (name, [&s, row, name] () mutable
+                    {
+                        s.project().beginGesture ("Pad sound");
+                        const auto id = s.project().newId ('p');
+                        doc::container (s.root(), ids::PATCHES).appendChild (patchToTree (*findFactorySound (name), id), s.project().um());
+                        row.setProperty (ids::patch, id, s.project().um());
+                    });
+                }
+                pads.addSubMenu (row.getProperty (ids::name).toString(), sounds);
+            }
+        }
+        m.addSubMenu ("Pad sounds", pads);
+        add (m, "region.bounce");
+    }
+
+    m.addSeparator();
+    add (m, "edit.delete");
+    return m;
+}} // namespace take::ui

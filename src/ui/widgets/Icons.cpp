@@ -141,6 +141,13 @@ IconShape iconShape (Icon icon)
             f.addTriangle (7.0f, 9.5f, 17.0f, 9.5f, 12.0f, 16.0f);
             break;
 
+        case Icon::Close:
+            p.startNewSubPath (7.5f, 7.5f);
+            p.lineTo (16.5f, 16.5f);
+            p.startNewSubPath (16.5f, 7.5f);
+            p.lineTo (7.5f, 16.5f);
+            break;
+
         case Icon::Speaker:
             f.startNewSubPath (5.0f, 10.0f);
             f.lineTo (8.5f, 10.0f);

@@ -83,6 +83,56 @@ void CornerOverlay::paint (juce::Graphics& g)
     }
 }
 
+// ---- GapHandle ------------------------------------------------------------------------------------------
+
+GapHandle::GapHandle (bool betweenLeftAndRight, std::function<void()> onStart, std::function<void (int)> onDrag)
+    : horizontalDrag (betweenLeftAndRight), start (std::move (onStart)), drag (std::move (onDrag))
+{
+    setTitle (betweenLeftAndRight ? "Resize the side pane" : "Resize the lower pane");
+    setWantsKeyboardFocus (true);
+    setMouseCursor (betweenLeftAndRight ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
+}
+
+void GapHandle::paint (juce::Graphics& g)
+{
+    if (isMouseOverOrDragging() || hasKeyboardFocus (false))
+    {
+        g.setColour (Theme::get().c().accent.withAlpha (hasKeyboardFocus (false) ? 0.7f : 0.35f));
+        auto r = getLocalBounds().toFloat();
+        g.fillRoundedRectangle (horizontalDrag ? r.withSizeKeepingCentre (2.0f, r.getHeight() - 24.0f)
+                                               : r.withSizeKeepingCentre (r.getWidth() - 24.0f, 2.0f), 1.0f);
+    }
+}
+
+void GapHandle::mouseDown (const juce::MouseEvent&)
+{
+    if (start)
+        start();
+}
+
+void GapHandle::mouseDrag (const juce::MouseEvent& e)
+{
+    if (drag)
+        drag (horizontalDrag ? e.getDistanceFromDragStartX() : e.getDistanceFromDragStartY());
+}
+
+bool GapHandle::keyPressed (const juce::KeyPress& key)
+{
+    const int code = key.getKeyCode();
+    int delta = 0;
+    if (horizontalDrag && (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
+        delta = code == juce::KeyPress::leftKey ? -16 : 16;
+    if (! horizontalDrag && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey))
+        delta = code == juce::KeyPress::upKey ? -16 : 16;
+    if (delta == 0)
+        return false;
+    if (start)
+        start();
+    if (drag)
+        drag (delta);
+    return true;
+}
+
 // ---- CommandPalette -------------------------------------------------------------------------------------
 
 CommandPalette::CommandPalette (Session& s)

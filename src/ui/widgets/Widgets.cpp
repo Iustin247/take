@@ -104,9 +104,14 @@ void DropdownButton::paintButton (juce::Graphics& g, bool highlighted, bool down
                         : (down ? c.raised.brighter (0.12f) : highlighted ? c.raised.brighter (0.06f) : c.raised));
     g.fillRoundedRectangle (area, Theme::controlRadius);
 
-    auto textArea = getLocalBounds().reduced (12, 0);
-    auto chevron = textArea.removeFromRight (14).toFloat();
-    drawIcon (g, Icon::ChevronDown, chevron.withSizeKeepingCentre (16.0f, 16.0f), dim, 1.6f);
+    // Narrow dropdowns (mixer strips) drop the chevron so the value fits.
+    const bool narrow = compact;
+    auto textArea = getLocalBounds().reduced (narrow ? 6 : 12, 0);
+    if (! narrow)
+    {
+        auto chevron = textArea.removeFromRight (14).toFloat();
+        drawIcon (g, Icon::ChevronDown, chevron.withSizeKeepingCentre (16.0f, 16.0f), dim, 1.6f);
+    }
 
     const auto font = Theme::get().control();
     g.setFont (font);
@@ -118,7 +123,7 @@ void DropdownButton::paintButton (juce::Graphics& g, bool highlighted, bool down
         g.drawText (labelText, textArea.removeFromLeft (w), juce::Justification::centredLeft, false);
     }
     g.setColour (isEnabled() ? ink : ink.withAlpha (0.4f));
-    g.drawFittedText (value, textArea, juce::Justification::centredLeft, 1, 0.9f);
+    g.drawFittedText (value, textArea, narrow ? juce::Justification::centred : juce::Justification::centredLeft, 1, 0.8f);
 
     if (hasKeyboardFocus (false))
         drawFocusRing (g, area, Theme::controlRadius);

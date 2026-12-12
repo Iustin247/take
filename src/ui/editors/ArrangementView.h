@@ -56,8 +56,9 @@ public:
     void zoomToFit();
     void scrollToShow (Tick t);
 
-    // Region context menu (right-click, the more button, Shift+F10).
+    // Region context menu (right-click, the more button, Shift+F10). The main component provides it.
     juce::PopupMenu regionMenu();
+    std::function<juce::PopupMenu()> regionMenuProvider;
 
     void paint (juce::Graphics&) override;
     void resized() override;

@@ -50,6 +50,8 @@ public:
     void setValue (const juce::String& newValue) { value = newValue; repaint(); }
     juce::String getValue() const { return value; }
     void setOnTopBar (bool onTopBar) { topBar = onTopBar; repaint(); }
+    // Compact: no chevron, value centred (for narrow places like mixer strips).
+    void setCompact (bool c) { compact = c; repaint(); }
 
     // Builds the menu each time it opens.
     std::function<juce::PopupMenu()> buildMenu;
@@ -60,7 +62,7 @@ public:
 
 private:
     juce::String label, value;
-    bool topBar = false;
+    bool topBar = false, compact = false;
 };
 
 // One letter that toggles: M (mute), S (solo), R (arm), I (input monitor).

@@ -4,6 +4,7 @@
 #include "core/Project.h"
 #include "engine/Engine.h"
 #include "ui/Commands.h"
+#include "core/Scale.h"
 #include "ui/Theme.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -11,6 +12,7 @@
 namespace take::ui
 {
 enum class Tool { Pointer, Split, Pencil };
+enum class LowerPane { None, Editor, Mixer };
 
 // Everything one open song needs: the project, its audio, the engine and audio device, and the
 // view state shared by the panes (selection, tool, zoom). Message thread only.
@@ -71,6 +73,24 @@ public:
     Tick grid() const;                       // the snap grid at the current zoom
     Tick snapped (Tick t) const;             // to the grid when snap is on
 
+    // ---- panes --------------------------------------------------------------------------------------
+    bool inspectorShown() const noexcept { return inspector; }
+    void showInspector (bool show);
+    bool inspectorOnRight() const noexcept { return inspectorRight; }
+    void setInspectorOnRight (bool right);
+    LowerPane lowerPane() const noexcept { return lower; }
+    void setLowerPane (LowerPane pane);
+    static juce::String lowerPaneName (LowerPane pane);
+    int inspectorWidth() const noexcept { return inspectorW; }
+    int lowerHeight() const noexcept { return lowerH; }
+    void setPaneSizes (int inspectorWidth, int lowerHeight);
+
+    // Piano roll helpers
+    bool scaleSnapOn() const noexcept { return scaleSnap; }
+    void setScaleSnap (bool on);
+    ChordKind chordTool() const noexcept { return chord; }
+    void setChordTool (ChordKind kind);
+
     // ---- transport ----------------------------------------------------------------------------------
     bool isPlaying() const noexcept { return transportPlaying; }
     void play();
@@ -121,10 +141,10 @@ private:
     void savePrefs();
     void reprepareForDevice();
 
-    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { edited(); }
-    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { edited(); }
-    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { edited(); }
-    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override { edited(); }
+    void valueTreePropertyChanged (juce::ValueTree& node, const juce::Identifier& property) override;
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { planStale = true; edited(); }
+    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { planStale = true; edited(); }
+    void valueTreeChildOrderChanged (juce::ValueTree&, int, int) override { planStale = true; edited(); }
     void edited();
     void handleAsyncUpdate() override;
     void timerCallback() override;
@@ -145,7 +165,12 @@ private:
     bool metronome = false;
     bool transportPlaying = false;   // what the user asked for; the audio thread follows
     bool dirty = false;
+    bool planStale = false;   // false while only mixer settings changed
     TimeAxis timeAxis { 40.0, 0 };
+    bool inspector = false, inspectorRight = false, scaleSnap = false;
+    LowerPane lower = LowerPane::None;
+    int inspectorW = 268, lowerH = 330;
+    ChordKind chord = ChordKind::Off;
     Tick stoppedAt = 0;
     std::int64_t lastPublishedPosition = -1;
     juce::String statusText;

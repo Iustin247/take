@@ -34,6 +34,10 @@ void Engine::prepare (double sampleRate, int maxBlockSize)
     reverb.prepare (sr);
     echo.prepare (sr, 3.0);
 
+    mainSmooth.setTime (0.01, sr);
+    mainSmooth.current = mainGain.load();
+    for (auto& v : auditionVoices)
+        v.kill();
     pos = 0;
     playing = false;
     countInLeft = countInDone = 0;
@@ -86,6 +90,7 @@ void Engine::syncSettings (const juce::ValueTree& project)
     }
 
     reverbReturn.store (dsp::dbToGain ((float) (double) project.getProperty (ids::reverbReturnDb, 0.0)));
+    mainGain.store (dsp::dbToGain (juce::jlimit (-120.0f, 12.0f, (float) (double) project.getProperty (ids::mainGainDb, 0.0))));
     echoReturn.store (dsp::dbToGain ((float) (double) project.getProperty (ids::echoReturnDb, 0.0)));
 }
 
@@ -235,6 +240,7 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
     {
         juce::FloatVectorOperations::clear (left, n);
         juce::FloatVectorOperations::clear (right, n);
+        renderAuditions (left, right, n);
         return;
     }
 
@@ -313,6 +319,27 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
     mainBus.addFrom (0, 0, echoBus, 0, 0, n, echoReturn.load());
     mainBus.addFrom (1, 0, echoBus, 1, 0, n, echoReturn.load());
 
+    // Auditions, then the Main level and meters.
+    renderAuditions (mainBus.getWritePointer (0), mainBus.getWritePointer (1), n);
+    reverbPeak.store (juce::jmax (reverbBus.getMagnitude (0, 0, n), reverbBus.getMagnitude (1, 0, n)) * reverbReturn.load());
+    echoPeak.store (juce::jmax (echoBus.getMagnitude (0, 0, n), echoBus.getMagnitude (1, 0, n)) * echoReturn.load());
+    {
+        float* l = mainBus.getWritePointer (0);
+        float* r = mainBus.getWritePointer (1);
+        const float target = mainGain.load();
+        float pl = 0.0f, pr = 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            const float g = mainSmooth.next (target);
+            l[i] *= g;
+            r[i] *= g;
+            pl = juce::jmax (pl, std::abs (l[i]));
+            pr = juce::jmax (pr, std::abs (r[i]));
+        }
+        mainPeakLeft.store (pl);
+        mainPeakRight.store (pr);
+    }
+
     // Clicks go straight to the output.
     int clickFrom = 0;
     for (int c = 0; c <= numClicks; ++c)
@@ -372,6 +399,65 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int n
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
     deviceRate.store (device != nullptr ? device->getCurrentSampleRate() : 0.0);
+}
+
+bool Engine::audition (const PatchParams& sound, float pitch, float velocity, double seconds)
+{
+    const auto scope = auditionFifo.write (1);
+    if (scope.blockSize1 + scope.blockSize2 < 1)
+        return false;
+    auto& slot = auditionQueue[(size_t) (scope.blockSize1 > 0 ? scope.startIndex1 : scope.startIndex2)];
+    slot.params = sound;
+    slot.pitch = pitch;
+    slot.velocity = velocity;
+    slot.length = (std::int64_t) (juce::jlimit (0.01, 10.0, seconds) * sr);
+    return true;
+}
+
+void Engine::renderAuditions (float* left, float* right, int n) noexcept
+{
+    // Take new requests.
+    {
+        const auto scope = auditionFifo.read (auditionFifo.getNumReady());
+        auto start = [this] (int index)
+        {
+            const auto& request = auditionQueue[(size_t) index];
+            int slot = 0;
+            for (int i = 0; i < auditionSlots; ++i)
+            {
+                if (! auditionVoices[(size_t) i].isActive())
+                {
+                    slot = i;
+                    break;
+                }
+                if (auditionVoices[(size_t) i].age() > auditionVoices[(size_t) slot].age())
+                    slot = i;
+            }
+            auditionParams[(size_t) slot] = request.params;
+            Voice::Start s;
+            s.params = &auditionParams[(size_t) slot];
+            s.pitch = request.pitch;
+            s.velocity = request.velocity;
+            s.uid = 0xa0d1710000000000ull + (std::uint64_t) index;
+            auditionVoices[(size_t) slot].start (s, sr);
+            auditionLeft[(size_t) slot] = request.length;
+        };
+        for (int i = 0; i < scope.blockSize1; ++i)
+            start (scope.startIndex1 + i);
+        for (int i = 0; i < scope.blockSize2; ++i)
+            start (scope.startIndex2 + i);
+    }
+
+    for (int i = 0; i < auditionSlots; ++i)
+    {
+        auto& v = auditionVoices[(size_t) i];
+        if (! v.isActive())
+            continue;
+        v.render (left, right, n);
+        auditionLeft[(size_t) i] -= n;
+        if (auditionLeft[(size_t) i] <= 0)
+            v.release();
+    }
 }
 
 std::vector<TrackProcessor::VoiceInfo> Engine::voicesOf (const juce::String& trackId) const

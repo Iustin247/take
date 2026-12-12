@@ -73,6 +73,7 @@ TAKE_ID (punchIn)        // ticks
 TAKE_ID (punchOut)       // ticks
 TAKE_ID (reverbReturnDb)
 TAKE_ID (echoReturnDb)
+TAKE_ID (mainGainDb)     // the Main fader (not in the spec's list; added for the mixer)
 TAKE_ID (scaleRoot)      // pitch class used by scale shading and snap
 TAKE_ID (scaleType)      // "off", "major", "minor", ...
 

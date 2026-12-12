@@ -55,6 +55,23 @@ int runScreenshot (const juce::StringArray& args)
                 code = 1;
             }
         }
+        // Panes and the selected region
+        if (args.contains ("--inspector"))
+            session.showInspector (true);
+        const auto lowerArg = argAfter (args, "--lower");
+        if (lowerArg == "editor") session.setLowerPane (ui::LowerPane::Editor);
+        else if (lowerArg == "mixer") session.setLowerPane (ui::LowerPane::Mixer);
+        else if (lowerArg == "none") session.setLowerPane (ui::LowerPane::None);
+        if (const auto regionName = argAfter (args, "--region"); regionName.isNotEmpty())
+        {
+            doc::forEach (session.root(), ids::CLIP, [&] (const juce::ValueTree& c)
+            {
+                if (c.getParent().hasType (ids::CLIPS) && c.getProperty (ids::name).toString() == regionName)
+                    session.selectRegions ({ c.getProperty (ids::id).toString() });
+            });
+        }
+        main.resized();
+
         if (show == "palette")
         {
             main.palette().open();

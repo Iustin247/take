@@ -8,7 +8,7 @@ namespace take::ui
 enum class Icon
 {
     Play, Stop, Return, Record, Cycle, Metronome, Undo, Redo, Search, Menu, ChevronDown,
-    Lock, Pointer, Scissors, Pencil, Plus, Collapsed, Expanded, Speaker
+    Lock, Pointer, Scissors, Pencil, Plus, Collapsed, Expanded, Speaker, Close
 };
 
 // The icon's outline (to stroke) and its solid parts (to fill), on a 24 x 24 grid.

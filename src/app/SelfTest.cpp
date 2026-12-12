@@ -1,6 +1,7 @@
 #include "app/AppParts.h"
 #include "core/Paths.h"
 #include "core/ProjectIO.h"
+#include "core/PatternEdits.h"
 #include "core/RegionEdits.h"
 
 // Take.exe --selftest [log]
@@ -135,7 +136,7 @@ private:
             return expect (visible == 3, juce::String (visible) + " of the 3 buttons are showing");
         });
 
-        add ("the demo song opens on the first chorus vocal region", [this]
+        add ("the demo song opens on the first chorus vocal region, with the audio editor below", [this]
         {
             const auto result = session->openDemo (home.getChildFile ("demo"));
             if (result.failed())
@@ -148,6 +149,10 @@ private:
             if (doc::container (root(), ids::SECTIONS).getNumChildren() != 4) problem << "not 4 sections; ";
             if (session->selectedRegions() != juce::StringArray (idOf (chorusVocal))) problem << "chorus vocal not selected; ";
             if (session->playhead() != 8 * 3840) problem << "playhead not at bar 9; ";
+            if (main().lowerPane().contentAs<ui::AudioEditor>() == nullptr) problem << "the audio editor is not open below; ";
+            // The next checks work in the arrangement; give it the room.
+            session->setLowerPane (ui::LowerPane::None);
+            refresh();
             return problem;
         });
 
@@ -547,6 +552,271 @@ private:
                                + ", section " + (section ? "yes" : "no") + ", jumped " + (jumped ? "yes" : "no"));
         });
 
+        // ---- stage 4: panes, editors, region menu ------------------------------------------------------
+        add ("Enter opens the right editor for audio, MIDI and pattern regions", [this]
+        {
+            juce::String problem;
+            const std::pair<const char*, const char*> cases[] = { { "Verse vocal", "audio" }, { "Verse piano", "notes" }, { "Groove", "steps" } };
+            for (const auto& [name, kind] : cases)
+            {
+                session->setLowerPane (ui::LowerPane::None);
+                session->selectRegions ({ idOf (findRegion (name)) });
+                press (juce::KeyPress (juce::KeyPress::returnKey));
+                refresh();
+                auto& lower = main().lowerPane();
+                const bool right = juce::String (kind) == "audio" ? lower.contentAs<ui::AudioEditor>() != nullptr
+                                 : juce::String (kind) == "notes" ? lower.contentAs<ui::PianoRoll>() != nullptr
+                                                                  : lower.contentAs<ui::StepSequencer>() != nullptr;
+                if (! right || ! lower.isVisible())
+                    problem << name << " did not open the " << kind << " editor; ";
+            }
+            return problem;
+        });
+
+        add ("I, E, X and A show and hide the panes; the gaps resize them", [this]
+        {
+            juce::String problem;
+            press (juce::KeyPress ('a'));
+            refresh();
+            if (main().inspectorPane().isVisible() || main().lowerPane().isVisible()) problem << "A left a pane open; ";
+            press (juce::KeyPress ('i'));
+            press (juce::KeyPress ('x'));
+            refresh();
+            if (! main().inspectorPane().isVisible()) problem << "I did not show the Inspector; ";
+            if (main().lowerPane().contentAs<ui::Mixer>() == nullptr) problem << "X did not show the Mixer; ";
+            const int width = main().inspectorPane().getWidth();
+            const int height = main().lowerPane().getHeight();
+            session->setPaneSizes (width + 40, height + 40);
+            refresh();
+            if (main().inspectorPane().getWidth() != width + 40 || main().lowerPane().getHeight() != height + 40) problem << "the panes did not resize; ";
+            session->setPaneSizes (width, height);
+            press (juce::KeyPress ('e'));
+            refresh();
+            if (main().lowerPane().contentAs<ui::Mixer>() != nullptr) problem << "E did not switch to the Editor; ";
+            return problem;
+        });
+
+        add ("Inspector: turning the Volume knob changes the track, one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            auto vocal = findTrack ("Lead vocal");
+            session->clearSelection();
+            session->selectTrack (idOf (vocal));
+            session->showInspector (true);
+            refresh();
+            auto* volume = main().inspectorPane().control ("Volume");
+            if (volume == nullptr)
+                return juce::String ("no Volume knob");
+            for (int i = 0; i < 5; ++i)
+                volume->nudge (0.02);
+            const double gain = vocal.getProperty (ids::gainDb);
+            project().undo().undo();
+            const bool restored = root().isEquivalentTo (before);
+            return expect (gain > -2.0 && restored, "gain " + juce::String (gain) + ", one undo restored: " + (restored ? "yes" : "no"));
+        });
+
+        add ("Mixer: a strip per track, both returns and Main stay in view at 1100 px", [this]
+        {
+            window->setSize (1100, 720);
+            session->setLowerPane (ui::LowerPane::Mixer);
+            refresh();
+            auto* mixer = main().lowerPane().contentAs<ui::Mixer>();
+            if (mixer == nullptr)
+                return juce::String ("no mixer");
+            const auto mainStrip = mixer->mainStripBounds();
+            const bool inView = mixer->getLocalBounds().contains (mainStrip);
+            const int strips = mixer->numTrackStrips();
+            const auto before = root().createCopy();
+            mixer->nudgeMainFader (-0.1);
+            const bool moved = (double) root().getProperty (ids::mainGainDb) < 0.0;
+            undoBackTo (before);
+            window->setSize (1440, 900);
+            refresh();
+            return expect (strips == 7 && inView && moved, juce::String (strips) + " strips, Main in view: " + (inView ? "yes" : "no")
+                                                             + ", Main fader moved: " + (moved ? "yes" : "no"));
+        });
+
+        add ("audio editor: a fade handle drag is one undo step; transients show before splitting", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse vocal");
+            session->selectRegions ({ idOf (region) });
+            session->setLowerPane (ui::LowerPane::Editor);
+            refresh();
+            auto* editor = main().lowerPane().contentAs<ui::AudioEditor>();
+            if (editor == nullptr)
+                return juce::String ("no audio editor");
+            const auto handle = editor->fadeInHandle().getCentre();
+            editor->pressAt (handle);
+            for (int i = 1; i <= 4; ++i)
+                editor->dragTo (handle.translated (i * 15, 0));
+            editor->release();
+            const double fade = region.getProperty (ids::fadeIn);
+
+            // Transients are shown before splitting: the verse drums have a hit on every eighth note.
+            session->selectRegions ({ idOf (findRegion ("Verse drums")) });
+            refresh();
+            size_t found = 0;
+            if (auto* drums = main().lowerPane().contentAs<ui::AudioEditor>())
+            {
+                drums->setFind (ui::AudioEditor::Find::Transients);
+                found = drums->foundTransients().size();
+                drums->setFind (ui::AudioEditor::Find::Off);
+            }
+            project().undo().undo();
+            const bool restored = root().isEquivalentTo (before);
+            return expect (fade > 0.05 && found >= 24 && restored, "fade " + juce::String (fade, 3) + " s, transients " + juce::String ((int) found)
+                                                                  + ", undo restored: " + (restored ? "yes" : "no"));
+        });
+
+        add ("piano roll: draw a note, draw a chord, move a note, set a velocity", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse bass");
+            session->selectRegions ({ idOf (region) });
+            session->setLowerPane (ui::LowerPane::Editor);
+            refresh();
+            auto* roll = main().lowerPane().contentAs<ui::PianoRoll>();
+            if (roll == nullptr)
+                return juce::String ("no piano roll");
+            juce::String problem;
+            const int count = roll->notes().size();
+
+            // Double-click an empty spot to draw a note.
+            const juce::Point<int> spot (roll->xForTick (3840 + 480), roll->yForPitch (45) + roll->rowHeight() / 2);
+            roll->pressAt (spot, {}, 2);
+            roll->release (spot);
+            if (roll->notes().size() != count + 1) problem << "no note was drawn; ";
+
+            session->setChordTool (ChordKind::Triad);
+            const juce::Point<int> spot2 (roll->xForTick (3840 * 2 + 480), roll->yForPitch (50) + roll->rowHeight() / 2);
+            roll->pressAt (spot2, {}, 2);
+            roll->release (spot2);
+            session->setChordTool (ChordKind::Off);
+            if (roll->notes().size() != count + 4) problem << "the chord tool did not add three notes; ";
+
+            // Move the first drawn note up two semitones by dragging it.
+            const auto note = doc::findById (root(), roll->selectedNotes()[0]);
+            const auto start = roll->noteBounds (note).getCentre().translated (-2, 0);
+            roll->pressAt (start, {}, 1);
+            roll->dragTo (start.translated (0, -roll->rowHeight() * 2), {});
+            roll->release (start);
+            if ((int) note.getProperty (ids::p) != 52 && (int) note.getProperty (ids::p) != 50 + 2) problem << "the drag did not move the note up; ";
+
+            // Velocity lane
+            const auto lane = roll->velocityArea();
+            const juce::Point<int> bar (roll->xForTick (doc::getTick (note, ids::t)) + 1, lane.getY() + lane.getHeight() / 4);
+            roll->pressAt (bar, {}, 1);
+            roll->release (bar);
+            if ((int) note.getProperty (ids::v) < 90) problem << "the velocity lane did not set the velocity; ";
+
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("piano roll: the quantize panel previews the late piano and applies from the performance", [this]
+        {
+            const auto before = root().createCopy();
+            session->selectRegions ({ idOf (findRegion ("Verse piano")) });
+            session->setLowerPane (ui::LowerPane::Editor);
+            refresh();
+            auto* roll = main().lowerPane().contentAs<ui::PianoRoll>();
+            if (roll == nullptr)
+                return juce::String ("no piano roll");
+            roll->openQuantizePanel (true);
+            roll->setQuantizeGrid (960);
+            roll->setQuantizeStrength (1.0);
+            const auto first = roll->notes()[0];
+            const Tick proposed = roll->proposedOnset (first);
+            const Tick performed = doc::getTick (first, ids::ot);
+            roll->applyQuantize();
+            const Tick now = doc::getTick (first, ids::t);
+            const bool restored = undoBackTo (before);
+            return expect (proposed % 960 == 0 && proposed != performed && now == proposed && restored,
+                           "proposed " + juce::String (proposed) + ", performed " + juce::String (performed) + ", now " + juce::String (now));
+        });
+
+        add ("step sequencer: click a step, drag a level, make one bar unique, let the Drummer play", [this]
+        {
+            const auto before = root().createCopy();
+            const auto region = findRegion ("Groove");
+            session->selectRegions ({ idOf (region) });
+            session->setLowerPane (ui::LowerPane::Editor);
+            refresh();
+            auto* steps = main().lowerPane().contentAs<ui::StepSequencer>();
+            if (steps == nullptr)
+                return juce::String ("no step sequencer");
+            juce::String problem;
+
+            const auto cell = steps->cellBounds (0, 2);
+            steps->pressAt (cell.getCentre(), {});
+            steps->release();
+            if (patternFromTree (steps->pattern()).level[0][2] == 0) problem << "clicking an empty step did not turn it on; ";
+            steps->pressAt (cell.getCentre(), {});
+            steps->dragTo ({ cell.getCentreX(), cell.getY() + 2 });
+            steps->release();
+            if (patternFromTree (steps->pattern()).level[0][2] < 8) problem << "dragging up did not raise the level; ";
+
+            steps->setEditingBar (3);
+            steps->makeUnique (true);
+            const auto list = patterns::patternIdsOf (region);
+            if (list.size() < 4 || list[3] == list[0]) problem << "make unique for one bar did not give bar 4 its own pattern; ";
+
+            steps->useGroove ("house", false);
+            if (patternFromTree (steps->pattern()).level[0][4] == 0) problem << "the Drummer did not write a house kick; ";
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("the region menu shows only what fits the region", [this]
+        {
+            auto itemsOf = [] (const juce::PopupMenu& menu)
+            {
+                juce::StringArray names;
+                juce::PopupMenu::MenuItemIterator it (menu, true);
+                while (it.next())
+                    names.add (it.getItem().text);
+                return names;
+            };
+            juce::String problem;
+            session->selectRegions ({ idOf (findRegion ("Verse vocal")) });
+            auto audio = itemsOf (main().regionMenu());
+            session->selectRegions ({ idOf (findRegion ("Verse piano")) });
+            auto midi = itemsOf (main().regionMenu());
+            session->selectRegions ({ idOf (findRegion ("Groove")) });
+            auto pattern = itemsOf (main().regionMenu());
+            if (! audio.contains ("Normalize") || audio.contains ("Legato")) problem << "audio menu wrong; ";
+            if (! midi.contains ("Legato") || midi.contains ("Normalize") || ! midi.contains ("Bounce to audio")) problem << "MIDI menu wrong; ";
+            if (! pattern.contains ("Clear the pattern") || pattern.contains ("Legato")) problem << "pattern menu wrong; ";
+            return problem;
+        });
+
+        add ("processing audio makes a new take and keeps the original", [this]
+        {
+            const auto before = root().createCopy();
+            auto region = findRegion ("Verse vocal");
+            const auto original = doc::activeTake (region).getProperty (ids::id).toString();
+            session->selectRegions ({ idOf (region) });
+            session->commands().run ("region.halfSpeed");
+            const auto active = doc::activeTake (region).getProperty (ids::id).toString();
+            const bool kept = doc::findById (root(), original).isValid();
+            const Tick length = doc::getTick (region, ids::length);
+            const bool restored = undoBackTo (before);
+            return expect (active != original && kept && length == 8 * 3840 && restored,
+                           "active take changed: " + juce::String (active != original ? "yes" : "no") + ", length " + juce::String (length));
+        });
+
+        add ("bounce a MIDI region to a new audio track", [this]
+        {
+            const auto before = root().createCopy();
+            session->selectRegions ({ idOf (findRegion ("Verse bass")) });
+            session->commands().run ("region.bounce");
+            const int tracks = doc::container (root(), ids::TRACKS).getNumChildren();
+            const auto bounced = findTrack ("Synth bass (bounced)");
+            const bool restored = undoBackTo (before);
+            return expect (tracks == 8 && bounced.isValid() && doc::kindOf (bounced) == TrackKind::Audio && restored,
+                           juce::String (tracks) + " tracks after the bounce");
+        });
         add ("after all those edits and undos the song is exactly the demo again", [this]
         {
             return expect (root().isEquivalentTo (original), "something was left changed");

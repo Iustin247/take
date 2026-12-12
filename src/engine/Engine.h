@@ -42,6 +42,13 @@ public:
     void setPosition (std::int64_t sample);
     void setMetronome (bool on) noexcept { metronomeOn.store (on); }
 
+    // Plays one note with a sound, outside the song (clicking a note, a pad, a key). Any thread.
+    // Returns false if too many auditions are waiting.
+    bool audition (const PatchParams& sound, float pitch, float velocity, double seconds);
+
+    // ---- meters (read by the UI) -----------------------------------------------------------------------
+    std::atomic<float> mainPeakLeft { 0.0f }, mainPeakRight { 0.0f }, reverbPeak { 0.0f }, echoPeak { 0.0f };
+
     bool isPlaying() const noexcept { return playingNow.load(); }
     bool isCountingIn() const noexcept { return countingInNow.load(); }
     std::int64_t position() const noexcept { return positionNow.load(); }
@@ -90,6 +97,23 @@ private:
     std::atomic<bool> metronomeOn { false };
     std::atomic<float> reverbReturn { 1.0f }, echoReturn { 1.0f };
     std::atomic<double> deviceRate { 0.0 };
+    std::atomic<float> mainGain { 1.0f };
+    dsp::Smoothed mainSmooth;
+
+    // Auditions: a lock-free queue from any thread, played by their own voices.
+    struct AuditionRequest
+    {
+        PatchParams params {};
+        float pitch = 60.0f, velocity = 1.0f;
+        std::int64_t length = 0;
+    };
+    static constexpr int auditionSlots = 8;
+    juce::AbstractFifo auditionFifo { 16 };
+    std::array<AuditionRequest, 16> auditionQueue {};
+    std::array<Voice, auditionSlots> auditionVoices {};
+    std::array<PatchParams, auditionSlots> auditionParams {};
+    std::array<std::int64_t, auditionSlots> auditionLeft {};
+    void renderAuditions (float* left, float* right, int n) noexcept;
 
     // published state
     std::atomic<bool> playingNow { false }, countingInNow { false };

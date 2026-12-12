@@ -28,6 +28,7 @@ class CommandRegistry
 public:
     void add (Command command);
     const Command* find (const juce::String& id) const;
+    Command* edit (const juce::String& id) { return const_cast<Command*> (find (id)); }
     const std::vector<Command>& all() const noexcept { return commands; }
 
     bool isEnabled (const juce::String& id) const;

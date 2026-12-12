@@ -36,6 +36,24 @@ private:
     juce::Array<juce::Rectangle<int>> paneBounds;
 };
 
+// The 8 px gap between two panes, which doubles as a resize handle (mouse or arrow keys).
+class GapHandle : public juce::Component
+{
+public:
+    GapHandle (bool betweenLeftAndRight, std::function<void()> onStart, std::function<void (int delta)> onDrag);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    bool horizontalDrag;
+    std::function<void()> start;
+    std::function<void (int)> drag;
+};
+
 // Ctrl+K: every command, the song's sections and tracks, searchable by typing.
 class CommandPalette : public juce::Component, private juce::TextEditor::Listener
 {

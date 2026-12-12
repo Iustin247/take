@@ -12,8 +12,8 @@ starting the next.
 | 1 | Document, musical time, undo, save/load | done |
 | 2 | Engine, synth, offline renderer, peaks, demo song | done |
 | 3 | Theme, widgets, top bar, panes, arrangement, commands, screenshot mode, self-test | done |
-| 4 | Audio editor, piano roll, step sequencer, Inspector, Mixer, region menu | next |
-| 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | |
+| 4 | Audio editor, piano roll, step sequencer, Inspector, Mixer, region menu | done |
+| 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | next |
 | 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | |
 | 7 | MIDI keyboards, MIDI learn | |
 | 8 | Built-in rules, popups, worker, local model, Gemini | |
@@ -29,7 +29,8 @@ tools\build.cmd debug test    # Debug build into C:\tk\bd
 tools\build.cmd clean test    # from scratch
 C:\tk\b\take_tests.exe "[io]" # one tag
 Start-Process C:\tk\b\Take.exe -ArgumentList "--selftest selftest.log" -Wait -PassThru   # exit code 0 = all PASS
-C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show window|arrangement|palette|empty [--query text] [--text 1.3]
+C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show window|arrangement|inspector|lower|palette|empty
+                 [--inspector] [--lower editor|mixer|none] [--region "Verse piano"] [--query text] [--text 1.3]
 ```
 
 - Take.exe is a GUI app: run the self-test with `Start-Process -Wait` (or `start /wait`) to get its exit code. It prints
@@ -61,6 +62,13 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
   as `menu.group.name`), `Theme` (tokens, Plex fonts, look and feel), `widgets/`, `panes/` (top bar, status, corner
   overlay, palette), `editors/ArrangementView` (gestures go through `pressAt`/`dragTo`/`release`).
 - `src/core/RegionEdits`: move, trim, split, duplicate, repeat, delete, fades, gain, transpose, quantize (locks respected).
+- `src/core`: `NoteEdits` (piano roll and MIDI region operations), `PatternEdits` (shared patterns, make unique, Drummer),
+  `Scale` (scales, snap, chords).
+- `src/engine`: `Analysis` (transients, silence, tempo), `Stretch` (WSOLA, tape, pitch shift), `RegionProcessing`
+  (processing audio adds a new take and keeps the original; bounce a region). `Engine::audition` plays one-off notes.
+- `src/ui/panes`: `Inspector`, `Mixer`, `LowerPane` (`LowerPaneView`: Editor or Mixer); `src/ui/editors/Editors.h`:
+  `AudioEditor`, `PianoRoll`, `StepSequencer`. The region menu is `MainComponent::regionMenu()`.
+- Mixer-only property changes (gain, pan, sends, EQ...) only sync the engine's atomics; other edits rebuild the plan.
 - `src/app`: `Main` (JUCEApplication), `MainWindow`, `Screenshot` (`--screenshot`), `SelfTest` (`--selftest`).
 - `tests/`: Catch2. `tests/main.cpp` points the user folder (`~/.take`) at a temp folder.
 

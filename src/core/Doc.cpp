@@ -199,6 +199,7 @@ namespace doc
                 { ids::punchOut, (juce::int64) fourBars },
                 { ids::reverbReturnDb, 0.0 },
                 { ids::echoReturnDb, 0.0 },
+                { ids::mainGainDb, 0.0 },
                 { ids::scaleRoot, 0 },
                 { ids::scaleType, "off" },
             };

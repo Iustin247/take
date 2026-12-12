@@ -132,6 +132,7 @@ juce::Result Session::openDemo (const juce::File& folder)
                 selectRegions ({ clip.getProperty (ids::id).toString() });
                 setPlayhead (doc::getTick (clip, ids::start));
             }
+    setLowerPane (LowerPane::Editor);
     setStatus ("Low Water: a demo song. Its recordings were made by TAKE and are demo material.");
     return juce::Result::ok();
 }
@@ -165,6 +166,25 @@ juce::Result Session::bounceTo (const juce::File& file, bool cycleOnly)
 
 // ---- edits and the plan -------------------------------------------------------------------------------
 
+void Session::valueTreePropertyChanged (juce::ValueTree& node, const juce::Identifier& property)
+{
+    // Mixer settings reach the engine through atomics; everything else needs a new plan.
+    static const juce::Identifier* mixOnly[] = { &ids::gainDb, &ids::pan, &ids::mute, &ids::solo, &ids::eqLow, &ids::eqMid,
+                                                 &ids::eqHigh, &ids::compOn, &ids::compThresh, &ids::delayMix, &ids::delayFb,
+                                                 &ids::reverbSend, &ids::echoSend, &ids::reverbReturnDb, &ids::echoReturnDb,
+                                                 &ids::mainGainDb, &ids::height, &ids::collapsed, &ids::showAuto };
+    bool settingsOnly = node.hasType (ids::TRACK) || node.hasType (ids::PROJECT);
+    if (settingsOnly)
+    {
+        settingsOnly = false;
+        for (auto* id : mixOnly)
+            settingsOnly = settingsOnly || *id == property;
+    }
+    if (! settingsOnly)
+        planStale = true;
+    edited();
+}
+
 void Session::edited()
 {
     dirty = true;
@@ -173,7 +193,12 @@ void Session::edited()
 
 void Session::handleAsyncUpdate()
 {
-    rebuildPlan();
+    // Structural changes (adding a track, for instance) also need a plan.
+    if (planStale)
+        rebuildPlan();
+    else
+        audioEngine.syncSettings (proj->state());
+    planStale = false;
     listeners.call ([] (Listener& l) { l.documentChanged(); });
 }
 
@@ -248,6 +273,56 @@ Tick Session::grid() const
 Tick Session::snapped (Tick t) const
 {
     return snap ? nearestGridLine (t, grid()) : t;
+}
+
+// ---- panes -------------------------------------------------------------------------------------------
+
+void Session::showInspector (bool show)
+{
+    inspector = show;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
+void Session::setInspectorOnRight (bool right)
+{
+    inspectorRight = right;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
+void Session::setLowerPane (LowerPane pane)
+{
+    lower = pane;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
+juce::String Session::lowerPaneName (LowerPane pane)
+{
+    switch (pane)
+    {
+        case LowerPane::Editor: return "Editor";
+        case LowerPane::Mixer: return "Mixer";
+        case LowerPane::None: break;
+    }
+    return {};
+}
+
+void Session::setPaneSizes (int inspectorWidth, int lowerHeight)
+{
+    inspectorW = juce::jlimit (220, 420, inspectorWidth);
+    lowerH = juce::jlimit (160, 2000, lowerHeight);
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
+void Session::setScaleSnap (bool on)
+{
+    scaleSnap = on;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
+void Session::setChordTool (ChordKind kind)
+{
+    chord = kind;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
 }
 
 // ---- transport ---------------------------------------------------------------------------------------
