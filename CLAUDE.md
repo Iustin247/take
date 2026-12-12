@@ -15,8 +15,8 @@ starting the next.
 | 4 | Audio editor, piano roll, step sequencer, Inspector, Mixer, region menu | done |
 | 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | done |
 | 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | done |
-| 7 | MIDI keyboards, MIDI learn | next |
-| 8 | Built-in rules, popups, worker, local model, Gemini | |
+| 7 | MIDI keyboards, MIDI learn | done |
+| 8 | Built-in rules, popups, worker, local model, Gemini | next |
 | 9 | Polish, docs, package | |
 
 After each stage, report what works, what was tested and what was not, then wait for the user's go-ahead.
@@ -32,7 +32,7 @@ Start-Process C:\tk\b\Take.exe -ArgumentList "--selftest selftest.log" -Wait -Pa
 C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show window|arrangement|inspector|lower|palette|empty
                  [--inspector] [--lower editor|mixer|takes|none] [--region "Verse piano"] [--query text] [--text 1.3]
                  [--comp] [--comment text] [--punch] [--sheet workflow:<id>|snapshots|loudness|deliverables|recover]
-                 [--lower takes|smart|grid|sound] [--page 0-4] [--track name] [--plugins] [--automation] [--grid] [--library]
+                 [--lower takes|smart|grid|sound] [--page 0-4] [--track name] [--plugins] [--automation] [--grid] [--library] [--keyboard]
 ```
 
 - Take.exe is a GUI app: run the self-test with `Start-Process -Wait` (or `start /wait`) to get its exit code. It prints
@@ -80,6 +80,10 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
 - `src/ui`: `editors/TakeFolder` (lower pane "Takes"), `panes/Sheets` (cards over the window: workflow table, snapshots,
   loudness, deliverables, recover; long renders run in a `BackgroundJob` on copies of the song and its audio).
 - The device opens without inputs; arming or monitoring a track opens them (`Session::ensureInputs`).
+- MIDI: `engine/MidiDevices` (open all inputs, poll every second; `inject` for tests), `engine/LiveMidi` (queue to the
+  audio thread; producers share a spin lock), `core/MidiRules` (routing order, MIDI learn, capture). Live notes use the
+  target track's own voices (`TrackProcessor::liveNoteOn`, uids with `liveBit`). Tests and the self-test set
+  `Session::Options::openMidi = false` and never touch real devices.
 - `src/core`: `FxTable` (the 12 effects, racks, `layoutOf` flattens inserts into engine slots), `Automation` (lanes),
   `SmartControls` (8 knobs; copies a shared sound first), `Sounds` (user sounds, Sound-page knobs, Randomize).
 - `src/engine`: `FxChain` (built on the message thread, handed over through `TrackProcessor::pendingChain`; values via

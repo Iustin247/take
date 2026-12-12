@@ -1201,6 +1201,73 @@ private:
             return expect (mix && arrange && kept, juce::String ("mix ") + (mix ? "yes" : "no") + ", arrange " + (arrange ? "yes" : "no") + ", kept " + (kept ? "yes" : "no"));
         });
 
+        add ("MIDI: the keys play the selected instrument; the Sound designer takes them while open", [this]
+        {
+            auto piano = findTrack ("Felt piano");
+            session->selectTrack (idOf (piano));
+            session->midiDevices().inject (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100));
+            session->handleMidiInput();
+            session->pumpAudio (512);
+            auto processor = session->engine().processorOf (idOf (piano));
+            const int held = processor != nullptr ? processor->liveVoices() : -1;
+            const bool toPiano = session->liveTarget() == idOf (piano) && session->keyboardName() == "Test keyboard";
+            session->setLowerPane (ui::LowerPane::Sound);
+            refresh();
+            session->pumpAudio (512);
+            const bool toDesigner = session->liveTarget() == "designer";
+            const int afterSwitch = processor != nullptr ? processor->liveVoices() : -1;
+            session->midiDevices().inject (juce::MidiMessage::noteOff (1, 60));
+            session->setLowerPane (ui::LowerPane::None);
+            session->handleMidiInput();
+            session->pumpAudio (512);
+            return expect (held == 1 && toPiano && toDesigner && afterSwitch == 0 && session->liveTarget() == idOf (piano),
+                           "held " + juce::String (held) + ", after the switch " + juce::String (afterSwitch) + ", target " + session->liveTargetName());
+        });
+
+        add ("MIDI learn: a controller moves Smart Controls' Volume by position, on whichever track", [this]
+        {
+            const auto before = root().createCopy();
+            session->startLearn ("smart:7", "Volume");
+            session->midiDevices().inject (juce::MidiMessage::controllerEvent (1, 64, 100));   // the sustain pedal: not learned
+            session->handleMidiInput();
+            const bool stillLearning = session->midiLearn().isLearning();
+            session->midiDevices().inject (juce::MidiMessage::controllerEvent (1, 21, 64));
+            session->handleMidiInput();
+            session->selectTrack (idOf (findTrack ("Synth bass")));
+            session->midiDevices().inject (juce::MidiMessage::controllerEvent (1, 21, 127));
+            session->handleMidiInput();
+            const double bass = findTrack ("Synth bass").getProperty (ids::gainDb);
+            session->selectTrack (idOf (findTrack ("Guitar")));
+            session->midiDevices().inject (juce::MidiMessage::controllerEvent (1, 21, 127));
+            session->handleMidiInput();
+            const double guitar = findTrack ("Guitar").getProperty (ids::gainDb);
+            session->midiLearn().forget ("smart:7");
+            const bool restored = undoBackTo (before);
+            return expect (stillLearning && bass == 12.0 && guitar == 12.0 && restored,
+                           "bass " + juce::String (bass) + " dB, guitar " + juce::String (guitar) + " dB");
+        });
+
+        add ("capture: what was just played becomes a region (Ctrl+Shift+R)", [this]
+        {
+            const auto before = root().createCopy();
+            auto piano = findTrack ("Felt piano");
+            session->selectTrack (idOf (piano));
+            session->midiCapture().clear();
+            for (int note : { 60, 64, 67 })
+            {
+                session->midiDevices().inject (juce::MidiMessage::noteOn (1, note, (juce::uint8) 90));
+                session->midiDevices().inject (juce::MidiMessage::noteOff (1, note));
+            }
+            session->handleMidiInput();
+            press (juce::KeyPress ('r', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier, 0));
+            int notes = 0;
+            for (const auto& c : piano.getChildWithName (ids::CLIPS))
+                if (c.getProperty (ids::name).toString() == "Captured")
+                    notes = doc::activeTake (c).getNumChildren();
+            const bool restored = undoBackTo (before);
+            return expect (notes == 3 && restored, juce::String (notes) + " notes captured");
+        });
+
         add ("after all those edits and undos the song is exactly the demo again", [this]
         {
             return expect (root().isEquivalentTo (original), "something was left changed");

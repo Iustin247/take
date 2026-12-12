@@ -125,6 +125,11 @@ int runScreenshot (const juce::StringArray& args)
                         session.addToGrid (c.getProperty (ids::id).toString());
                 });
         }
+        if (args.contains ("--keyboard"))
+        {
+            session.midiDevices().inject (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 90), "Keystation 49");
+            session.handleMidiInput();
+        }
         if (args.contains ("--punch"))
         {
             const Tick bar = session.tempo().ticksPerBar();
