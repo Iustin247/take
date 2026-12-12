@@ -64,6 +64,8 @@ public:
     void setEndSample (std::int64_t s) noexcept { noteEnd = s; }
     float loudness() const noexcept;
     bool playsSample() const noexcept { return smp != nullptr; }
+    // Live playing: pitch bend in semitones and mod wheel 0..1 (vibrato).
+    void setLive (float bendSemitones, float modWheel) noexcept { liveBend = bendSemitones; liveMod = modWheel; }
 
 private:
     struct Layer
@@ -96,6 +98,8 @@ private:
     double samplePos = 0.0, sampleInc = 1.0, sampleEnd = 0.0;
     float sampleGain = 1.0f, sampleEnv = 0.0f, attackStep = 1.0f, releaseStep = 1.0f;
     bool sampleReleasing = false;
+    double sampleBaseInc = 1.0;
+    float liveBend = 0.0f, liveMod = 0.0f;
 
     void updateControl() noexcept;
     float oscillator (Layer& layer, int u) noexcept;

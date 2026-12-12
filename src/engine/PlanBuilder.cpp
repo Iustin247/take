@@ -433,6 +433,7 @@ std::unique_ptr<RenderPlan> buildPlan (const juce::ValueTree& project, const Ass
         const auto& track = order[i];
         auto& tp = plan->tracks[i];
         tp.id = trackIds[(int) i];
+        tp.idHash = hashString (hashSeed, tp.id);
         tp.processor = registry.get (tp.id);
         tp.kind = doc::kindOf (track);
 

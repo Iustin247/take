@@ -44,10 +44,19 @@ void StatusBar::paint (juce::Graphics& g)
     }
     else
         right.add ("No audio output");
+    // The keyboard: its name, where it plays, an activity dot.
+    if (session.keyboardName().isNotEmpty())
+        right.insert (0, session.keyboardName() + " plays " + session.liveTargetName());
     const auto rightText = right.joinIntoString ("    ");
     const int w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), rightText) + 4;
     g.setColour (c.dim);
     g.drawText (rightText, r.removeFromRight (juce::jmin (w, r.getWidth() / 2)), juce::Justification::centredRight, true);
+    if (session.keyboardName().isNotEmpty())
+    {
+        auto dot = r.removeFromRight (16).toFloat().withSizeKeepingCentre (7.0f, 7.0f);
+        g.setColour (session.midiActive() ? c.accent : c.dim.withAlpha (0.35f));
+        g.fillEllipse (dot);
+    }
 
     g.setColour (c.text.withAlpha (0.8f));
     g.drawFittedText (session.status(), r.withTrimmedRight (16), juce::Justification::centredLeft, 1, 0.9f);

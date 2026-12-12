@@ -194,6 +194,9 @@ void TrackProcessor::adoptPlan (const TrackPlan& plan, std::int64_t position, bo
         if (v.isActive() && v.playsSample() && samplers[(size_t) juce::jlimit (0, kMaxRows - 1, v.row())].asset != plan.samplers[(size_t) juce::jlimit (0, kMaxRows - 1, v.row())].asset)
             v.kill();
     samplers = plan.samplers;
+    liveKind = plan.kind;
+    liveRows = plan.numRows;
+    liveRowPitch = plan.rowPitch;
 
     if (! playing)
         return;
@@ -223,7 +226,94 @@ void TrackProcessor::jumpTo (const TrackPlan& plan, std::int64_t position) noexc
 void TrackProcessor::releaseAll() noexcept
 {
     for (auto& v : voices)
-        v.release();
+        if ((v.uid() & liveBit) == 0)
+            v.release();
+}
+
+void TrackProcessor::liveNoteOn (int pitch, float velocity) noexcept
+{
+    pitch = juce::jlimit (0, 127, pitch);
+    int row = 0;
+    float playPitch = (float) pitch;
+    if (liveKind == TrackKind::Drums)
+    {
+        row = drumRowForPitch (liveRowPitch, liveRows, pitch);
+        if (row < 0)
+            return;
+        playPitch = (float) liveRowPitch[(size_t) row];
+    }
+    else if (liveKind != TrackKind::Midi)
+        return;
+    const auto uid = liveBit | (std::uint64_t) pitch;
+    for (auto& v : voices)
+        if (v.isActive() && v.uid() == uid)
+            v.release();
+    sustained[(size_t) pitch] = false;
+    Voice::Start s;
+    s.params = &params[(size_t) row];
+    s.pitch = playPitch;
+    s.velocity = velocity;
+    s.uid = uid;
+    s.row = row;
+    s.glideFrom = lastPitch;
+    s.endSample = std::numeric_limits<std::int64_t>::max();
+    s.sampler = samplers[(size_t) row].asset != nullptr ? &samplers[(size_t) row] : nullptr;
+    auto& voice = freeVoice();
+    voice.start (s, sr);
+    voice.setLive (bend, mod);
+    lastPitch = playPitch;
+}
+
+void TrackProcessor::liveNoteOff (int pitch) noexcept
+{
+    pitch = juce::jlimit (0, 127, pitch);
+    if (sustainDown)
+    {
+        sustained[(size_t) pitch] = true;
+        return;
+    }
+    for (auto& v : voices)
+        if (v.isActive() && v.uid() == (liveBit | (std::uint64_t) pitch))
+            v.release();
+}
+
+void TrackProcessor::liveSustain (bool down) noexcept
+{
+    sustainDown = down;
+    if (down)
+        return;
+    for (int p = 0; p < 128; ++p)
+        if (sustained[(size_t) p])
+        {
+            sustained[(size_t) p] = false;
+            liveNoteOff (p);
+        }
+}
+
+void TrackProcessor::liveExpression (float bendSemitones, float modWheel) noexcept
+{
+    bend = bendSemitones;
+    mod = modWheel;
+    for (auto& v : voices)
+        if (v.isActive() && (v.uid() & liveBit) != 0)
+            v.setLive (bend, mod);
+}
+
+void TrackProcessor::releaseLive() noexcept
+{
+    sustainDown = false;
+    sustained.fill (false);
+    for (auto& v : voices)
+        if (v.isActive() && (v.uid() & liveBit) != 0)
+            v.release();
+}
+
+int TrackProcessor::liveVoices() const noexcept
+{
+    int n = 0;
+    for (const auto& v : voices)
+        n += v.isActive() && ! v.isReleased() && (v.uid() & liveBit) != 0 ? 1 : 0;
+    return n;
 }
 
 void TrackProcessor::renderVoices (int offset, int length) noexcept
@@ -255,8 +345,7 @@ void TrackProcessor::renderPlaying (const TrackPlan& plan, std::int64_t position
 
         if (wantCell != (activeCell >= 0) || (wantCell && (index != activeCell || start != activeStart)))
         {
-            for (auto& v : voices)
-                v.release();
+            releaseAll();
             if (wantCell)
             {
                 activeCell = index;
@@ -288,8 +377,7 @@ void TrackProcessor::renderPlaying (const TrackPlan& plan, std::int64_t position
             renderSegment (cell, loopPos, offset + (int) (now - position), (int) (next - now));
             if (loopPos + (next - now) >= len)
             {
-                for (auto& v : voices)
-                    v.release();
+                releaseAll();
                 chase (cell, 0);   // the loop starts again
             }
         }

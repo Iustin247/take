@@ -19,7 +19,8 @@ struct Binding
     std::function<double()> get;
     std::function<void (double)> set;          // writes the document through the undo manager
     std::function<juce::String (double)> format;
-    std::function<void (juce::PopupMenu&)> extraMenu;   // more right-click items (automate, MIDI learn)
+    std::function<void (juce::PopupMenu&)> extraMenu;   // more right-click items (automate)
+    juce::String learnKey;                               // what MIDI learn binds (empty: `key`)
 
     double toNormal (double v) const;
     double fromNormal (double n) const;
@@ -31,6 +32,7 @@ class ValueControl : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit ValueControl (Session& session);
+    ~ValueControl() override;
 
     void setBinding (Binding b);
     const Binding& binding() const noexcept { return bind; }

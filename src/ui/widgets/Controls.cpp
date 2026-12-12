@@ -50,9 +50,17 @@ ValueControl::ValueControl (Session& s)
     setWantsKeyboardFocus (true);
 }
 
+ValueControl::~ValueControl()
+{
+    session.unregisterControl (this);
+}
+
 void ValueControl::setBinding (Binding b)
 {
     bind = std::move (b);
+    // A learned MIDI controller can move it.
+    session.registerControl (bind.learnKey.isNotEmpty() ? bind.learnKey : bind.key, this,
+                             [this] (double n) { setFromNormal (n); });
     setTitle (bind.name);
     setTooltip (bind.name + ". Drag, scroll or use the arrow keys; double-click to reset.");
     repaint();
@@ -91,6 +99,13 @@ void ValueControl::mouseDown (const juce::MouseEvent& e)
         juce::PopupMenu m;
         if (bind.extraMenu)
             bind.extraMenu (m);
+        const auto learnTarget = bind.learnKey.isNotEmpty() ? bind.learnKey : bind.key;
+        m.addItem ("MIDI learn", [this, learnTarget] { session.startLearn (learnTarget, bind.name); });
+        bool bound = false;
+        for (const auto& b : session.midiLearn().bindings())
+            bound = bound || b.target == learnTarget;
+        if (bound)
+            m.addItem ("Forget its MIDI controller", [this, learnTarget] { session.midiLearn().forget (learnTarget); });
         m.addItem ("Reset to " + bind.text (bind.defaultValue), [this] { reset(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         return;

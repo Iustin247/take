@@ -189,6 +189,7 @@ SoundDesigner::SoundDesigner (Session& s)
 
 SoundDesigner::~SoundDesigner()
 {
+    session.setDesignerDraft (nullptr);
     session.removeListener (this);
 }
 
@@ -240,6 +241,7 @@ void SoundDesigner::load (const Patch& patch)
 void SoundDesigner::changed()
 {
     scopeDirty = true;
+    session.setDesignerDraft (&current.p);   // a keyboard plays the draft
     for (auto& c : pageControls)
         c->repaint();
     repaint (sideArea());

@@ -822,6 +822,7 @@ void MainComponent::registerCommands()
     reg.edit ("transport.record")->dynamicName = [&s] { return s.isRecording() ? juce::String ("Stop recording") : juce::String ("Record"); };
     add ("transport.autopunch", "Autopunch", "Transport", { key ('P', ctrlAlt()) }, [this] { togglePunch(); }, {},
          [&s] { return (bool) s.root().getProperty (ids::punchOn, false); });
+    add ("transport.capture", "Capture what you just played", "Transport", { key ('R', ctrlShift()) }, [&s] { s.captureMidi(); });
     add ("transport.return", "Return to start", "Transport", { key (juce::KeyPress::homeKey) }, [&s] { s.returnToStart(); });
     add ("transport.cycle", "Cycle", "Transport", { key ('C') }, [&s] { s.toggleCycle(); }, {},
          [&s] { return (bool) s.root().getProperty (ids::loopOn, false); });

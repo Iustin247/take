@@ -70,6 +70,7 @@ void Voice::start (const Start& s, double sampleRate) noexcept
         return;
     }
     smp = nullptr;
+    liveBend = liveMod = 0.0f;
     jassert (s.params != nullptr);
     p = s.params;
     const auto& P = *p;
@@ -197,7 +198,9 @@ void Voice::updateControl() noexcept
     {
         if (! L.on)
             continue;
-        const float semis = currentPitch + L.octaveSemis + L.drop * L.dropLevel + pitchMod;
+        // The mod wheel adds a 5.5 Hz vibrato of up to half a semitone.
+        const float vibrato = liveMod > 0.0f ? liveMod * 0.5f * dsp::SineTable::get() (age * 5.5) : 0.0f;
+        const float semis = currentPitch + L.octaveSemis + L.drop * L.dropLevel + pitchMod + liveBend + vibrato;
         L.dropLevel *= L.dropCoef;
         const double f0 = dsp::midiToHz (semis);
         for (int u = 0; u < L.unison; ++u)
@@ -299,6 +302,8 @@ void Voice::startSample (const Start& s) noexcept
         sampleEnd = c.to;
         sampleInc = std::exp2 ((s.pitch - (float) c.rootKey) / 12.0) * assetRate / sr;
     }
+    sampleBaseInc = sampleInc;
+    liveBend = liveMod = 0.0f;
     sampleEnd = std::min (sampleEnd, (double) c.asset->numSamples());
     attackStep = c.attack > 0.0f ? (float) (1.0 / (c.attack * sr)) : 1.0f;
     releaseStep = c.release > 0.0f ? (float) (1.0 / (c.release * sr)) : 1.0f;
@@ -310,6 +315,8 @@ void Voice::renderSample (float* left, float* right, int n) noexcept
 {
     const auto& asset = *smp->asset;
     const int channels = asset.numChannels();
+    if (! smp->slice)
+        sampleInc = sampleBaseInc * (liveBend != 0.0f ? std::exp2 (liveBend / 12.0) : 1.0);
     for (int i = 0; i < n && active; ++i)
     {
         if (sampleReleasing)

@@ -70,9 +70,27 @@ struct AutoLanePlan
     float valueAt (std::int64_t sample) const noexcept;
 };
 
+// Which drum pad a note plays: a pad with that pitch, keys from 36 up, then General MIDI drums. -1: none.
+inline int drumRowForPitch (const std::array<int, kMaxRows>& rowPitch, int numRows, int pitch) noexcept
+{
+    for (int r = 0; r < numRows; ++r)
+        if (rowPitch[(size_t) r] == pitch)
+            return r;
+    if (pitch >= 36 && pitch < 36 + numRows)
+        return pitch - 36;
+    switch (pitch)
+    {
+        case 35: case 36: return 0;
+        case 37: case 38: case 39: case 40: return numRows > 1 ? 1 : 0;
+        case 42: case 44: case 46: return numRows > 2 ? 2 : numRows - 1;
+        default: return -1;
+    }
+}
+
 struct TrackPlan
 {
-    juce::String id;                              // message thread only
+    juce::String id;
+    std::uint64_t idHash = 0;                     // for the audio thread to find the live MIDI target                              // message thread only
     std::shared_ptr<TrackProcessor> processor;    // the audio thread uses processor.get()
     TrackKind kind = TrackKind::Audio;
     int output = -1;                              // index of the group track this one feeds, -1 = main

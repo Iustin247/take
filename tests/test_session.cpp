@@ -13,6 +13,7 @@ Session::Options headless()
 {
     Session::Options o;
     o.openAudioDevice = false;
+    o.openMidi = false;   // tests never touch real MIDI devices
     o.usePrefs = false;
     return o;
 }

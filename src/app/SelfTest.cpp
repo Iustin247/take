@@ -40,6 +40,7 @@ public:
         ui::Session::Options options;
         options.openAudioDevice = false;
         options.usePrefs = false;
+        options.openMidi = false;
         session = std::make_unique<ui::Session> (options);
         window = std::make_unique<MainWindow> (*session, true);
         window->setSize (1440, 900);

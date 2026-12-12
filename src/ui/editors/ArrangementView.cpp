@@ -74,7 +74,7 @@ public:
         arm->setToggleState ((bool) track.getProperty (ids::arm, false), juce::dontSendNotification);
         monitor->setToggleState ((bool) track.getProperty (ids::monitor, false), juce::dontSendNotification);
         const bool audio = doc::kindOf (track) == TrackKind::Audio;
-        arm->setVisible (audio);
+        arm->setVisible (doc::kindOf (track) != TrackKind::Group);   // instrument tracks record from keyboards
         monitor->setVisible (audio);
         if (collapse != nullptr)
         {

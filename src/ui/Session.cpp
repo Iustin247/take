@@ -3,6 +3,7 @@
 #include "core/RegionEdits.h"
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
+#include "core/SmartControls.h"
 #include "engine/Dsp.h"
 #include "engine/Import.h"
 #include "engine/OfflineRenderer.h"
@@ -16,6 +17,14 @@ Session::Session (Options o)
 {
     if (options.usePrefs)
         loadPrefs();
+
+    // MIDI keyboards: every input now, new ones as they appear.
+    midi = options.openMidi ? std::make_unique<MidiDevices> (audioEngine)
+                            : std::make_unique<MidiDevices> (audioEngine, [] { return juce::Array<juce::MidiDeviceInfo>(); });
+    if (const auto found = midi->poll(); ! found.isEmpty())
+        lastKeyboard = found[0];
+    if (options.usePrefs)
+        learn.fromJson (paths::userDir().getChildFile ("midi.json").loadFileAsString());
 
     proj->state().addListener (this);
     audioEngine.prepare (48000.0, 512);
@@ -231,6 +240,7 @@ void Session::handleAsyncUpdate()
         audioEngine.syncSettings (proj->state());
     planStale = false;
     syncMonitors();
+    updateLiveTarget();
     listeners.call ([] (Listener& l) { l.documentChanged(); });
 }
 
@@ -253,12 +263,14 @@ void Session::selectRegions (const juce::StringArray& ids)
     if (! ids.isEmpty())
         if (auto clip = doc::findById (root(), ids[0]); clip.isValid())
             trackSelection = doc::trackOf (clip).getProperty (ids::id).toString();
+    updateLiveTarget();
     listeners.call ([] (Listener& l) { l.selectionChanged(); });
 }
 
 void Session::selectTrack (const juce::String& id)
 {
     trackSelection = id;
+    updateLiveTarget();
     listeners.call ([] (Listener& l) { l.selectionChanged(); });
 }
 
@@ -330,6 +342,7 @@ void Session::setInspectorOnRight (bool right)
 void Session::setLowerPane (LowerPane pane)
 {
     lower = pane;
+    updateLiveTarget();
     listeners.call ([] (Listener& l) { l.viewChanged(); });
 }
 
@@ -577,7 +590,7 @@ void Session::setArm (const juce::String& trackId, bool on)
         return;
     proj->beginGesture (on ? "Arm" : "Disarm");
     track.setProperty (ids::arm, on, proj->um());
-    if (on)
+    if (on && doc::kindOf (track) == TrackKind::Audio)   // instrument tracks record from keyboards
         ensureInputs();
 }
 
@@ -619,16 +632,20 @@ void Session::toggleRecord()
         stopHearing();
 
     const auto targets = recording::targetsFor (root(), processing::audioFolder (*proj));
-    if (targets.empty())
+    bool midiArmed = false;
+    for (const auto& t : doc::container (root(), ids::TRACKS))
+        midiArmed = midiArmed || ((doc::kindOf (t) == TrackKind::Midi || doc::kindOf (t) == TrackKind::Drums) && (bool) t.getProperty (ids::arm, false));
+    if (targets.empty() && ! midiArmed)
     {
-        setStatus ("Arm an audio track first: R on its header.");
+        setStatus ("Arm a track first: R on its header.");
         return;
     }
-    if (! ensureInputs())
+    if (! targets.empty() && ! ensureInputs())
         return;
 
     flushPlan();
-    if (const auto error = audioEngine.recorder.start (targets, audioEngine.sampleRate()); error.isNotEmpty())
+    midiTake.clear();
+    if (const auto error = targets.empty() ? juce::String() : audioEngine.recorder.start (targets, audioEngine.sampleRate()); error.isNotEmpty())
     {
         setStatus (error);
         return;
@@ -646,6 +663,9 @@ void Session::toggleRecord()
     juce::StringArray names;
     for (const auto& t : targets)
         names.add (doc::findById (root(), t.trackId).getProperty (ids::name).toString());
+    for (const auto& t : doc::container (root(), ids::TRACKS))
+        if ((doc::kindOf (t) == TrackKind::Midi || doc::kindOf (t) == TrackKind::Drums) && (bool) t.getProperty (ids::arm, false))
+            names.add (t.getProperty (ids::name).toString());
     setStatus ("Recording on " + names.joinIntoString (", ") + ". Press R or Space to stop.");
     listeners.call ([] (Listener& l) { l.transportMoved(); });
 }
@@ -659,7 +679,61 @@ void Session::finishRecording()
         latency = (device->getInputLatencyInSamples() + device->getOutputLatencyInSamples()) / juce::jmax (1.0, device->getCurrentSampleRate());
 
     proj->beginGesture ("Record");
-    const auto made = recording::addTakes (*proj, pool, captured, recording::settingsOf (root(), latency));
+    auto made = captured.frames > 0 || ! captured.targets.empty() ? recording::addTakes (*proj, pool, captured, recording::settingsOf (root(), latency))
+                                                                   : recording::Made();
+
+    // What was played on a keyboard goes to the first armed instrument or drum machine track.
+    juce::ValueTree midiTrack;
+    for (const auto& t : doc::container (root(), ids::TRACKS))
+        if (! midiTrack.isValid() && (doc::kindOf (t) == TrackKind::Midi || doc::kindOf (t) == TrackKind::Drums) && (bool) t.getProperty (ids::arm, false))
+            midiTrack = t;
+    if (midiTrack.isValid())
+    {
+        const Tick bar = tempo().ticksPerBar();
+        const Tick start = gridLineAtOrBefore (recordFrom, bar);
+        std::vector<RecordedNote> notes;
+        for (const auto& n : midiTake)
+            if (n.t >= start)
+                notes.push_back (n);
+        if (! notes.empty())
+        {
+            Tick last = start;
+            for (const auto& n : notes)
+                last = std::max (last, n.t + 1);
+            const Tick length = std::max (bar, ((last - start + bar - 1) / bar) * bar);
+            auto region = doc::addClip (*proj, midiTrack, start, length);
+            auto take = doc::addTake (*proj, region, "Take 1", "recorded");
+            std::array<int, 128> open {};
+            open.fill (-1);
+            std::vector<juce::ValueTree> made_notes;
+            for (const auto& n : notes)
+            {
+                auto& slot = open[(size_t) n.pitch];
+                if (slot >= 0)
+                {
+                    auto note = made_notes[(size_t) slot];
+                    note.setProperty (ids::d, (juce::int64) std::max<Tick> (1, n.t - start - doc::getTick (note, ids::t)), nullptr);
+                    slot = -1;
+                }
+                if (n.velocity > 0)
+                {
+                    slot = (int) made_notes.size();
+                    made_notes.push_back (doc::addNote (*proj, take, n.pitch, n.t - start, 1, n.velocity));
+                }
+            }
+            for (int p = 0; p < 128; ++p)
+                if (open[(size_t) p] >= 0)
+                {
+                    auto note = made_notes[(size_t) open[(size_t) p]];
+                    note.setProperty (ids::d, (juce::int64) std::max<Tick> (1, last - start - doc::getTick (note, ids::t)), nullptr);
+                }
+            made.regions.add (region.getProperty (ids::id).toString());
+            made.message = (made.message.startsWith ("Nothing") ? juce::String() : made.message + " ")
+                         + "Recorded " + juce::String ((int) made_notes.size()) + " notes on " + midiTrack.getProperty (ids::name).toString() + ".";
+        }
+    }
+    midiTake.clear();
+
     if (! made.regions.isEmpty())
     {
         selectRegions (made.regions);
@@ -667,6 +741,171 @@ void Session::finishRecording()
             setLowerPane (LowerPane::Takes);
     }
     setStatus (made.message);
+}
+
+// ---- MIDI keyboards --------------------------------------------------------------------------------------
+
+void Session::updateLiveTarget()
+{
+    const auto& sel = regionSelection;
+    const auto target = routing::choose (root(), lower == LowerPane::Sound && designerDraft.has_value(), inspector,
+                                         trackSelection, sel.isEmpty() ? juce::String() : sel[0]);
+    if (target == "designer")
+        audioEngine.setLiveDesigner (*designerDraft);
+    else if (target.isNotEmpty())
+        audioEngine.setLiveTrack (target);
+    else
+        audioEngine.setLiveNone();
+    if (target != liveTargetId)
+    {
+        liveTargetId = target;
+        listeners.call ([] (Listener& l) { l.statusChanged(); });
+    }
+}
+
+juce::String Session::liveTargetName() const
+{
+    if (liveTargetId == "designer")
+        return "the Sound designer";
+    const auto t = doc::findById (proj->state(), liveTargetId);
+    return t.isValid() ? t.getProperty (ids::name).toString() : juce::String ("nothing (select an instrument track)");
+}
+
+bool Session::midiActive() const
+{
+    return juce::Time::getMillisecondCounterHiRes() * 0.001 - lastNoteSeconds < 0.3;
+}
+
+void Session::setDesignerDraft (const PatchParams* draft)
+{
+    if (draft != nullptr)
+        designerDraft = *draft;
+    else
+        designerDraft.reset();
+    updateLiveTarget();
+}
+
+void Session::startLearn (const juce::String& target, const juce::String& name)
+{
+    learn.start (target);
+    setStatus ("Move a knob or slider on your keyboard to control " + name + ". (The mod wheel and sustain pedal are not learned.)");
+}
+
+void Session::registerControl (const juce::String& key, const void* owner, std::function<void (double)> setter)
+{
+    unregisterControl (owner);
+    if (key.isNotEmpty())
+        controlSetters[key].push_back ({ owner, std::move (setter) });
+}
+
+void Session::unregisterControl (const void* owner)
+{
+    for (auto it = controlSetters.begin(); it != controlSetters.end();)
+    {
+        auto& list = it->second;
+        list.erase (std::remove_if (list.begin(), list.end(), [owner] (const auto& p) { return p.first == owner; }), list.end());
+        it = list.empty() ? controlSetters.erase (it) : std::next (it);
+    }
+}
+
+void Session::applyLearned (const juce::String& target, float normal)
+{
+    proj->beginControlEdit ("midi." + target, "MIDI control");
+    if (target.startsWith ("smart:"))
+    {
+        // Smart Controls bind by position: the same knob on whichever track is selected.
+        auto track = doc::findById (root(), trackSelection);
+        if (! track.hasType (ids::TRACK))
+            return;
+        const int index = target.fromFirstOccurrenceOf (":", false, false).getIntValue();
+        const auto knob = smart::knob (smart::kindOf (track), index);
+        smart::set (*proj, track, index, fxFromNormal (knob.range, normal));
+        return;
+    }
+    if (auto it = controlSetters.find (target); it != controlSetters.end() && ! it->second.empty())
+        it->second.back().second (normal);
+}
+
+void Session::saveLearn()
+{
+    if (! options.usePrefs)
+        return;
+    const auto file = paths::userDir().getChildFile ("midi.json");
+    file.getParentDirectory().createDirectory();
+    file.replaceWithText (learn.toJson());
+}
+
+void Session::handleMidiInput()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    for (const auto& in : midi->drain())
+    {
+        const auto& m = in.message;
+        if (in.device.isNotEmpty())
+            lastKeyboard = in.device;
+        if (m.isNoteOnOrOff())
+        {
+            const int velocity = m.isNoteOn() ? m.getVelocity() : 0;   // note-on at velocity 0 is a note-off
+            if (velocity > 0)
+                lastNoteSeconds = now;
+            if (recording && isPlaying())
+            {
+                // Where in the song it was played: the playhead, less how long ago the message arrived.
+                const double ago = m.getTimeStamp() > 0.0 ? juce::jmax (0.0, now - m.getTimeStamp()) : 0.0;
+                midiTake.push_back ({ playhead() - tempo().secondsToTicks (ago), m.getNoteNumber(), velocity });
+            }
+            else
+                capture.add (now, m.getNoteNumber(), velocity);
+        }
+        else if (m.isController())
+        {
+            const auto learning = learn.learningTarget();
+            if (learn.controller (m.getChannel(), m.getControllerNumber(), m.getControllerValue(),
+                                  [this] (const juce::String& target, float normal) { applyLearned (target, normal); }))
+            {
+                saveLearn();
+                setStatus ("Controller " + juce::String (m.getControllerNumber()) + " now moves it.");
+            }
+            else if (learn.isLearning() && ! MidiLearn::learnable (m.getControllerNumber()))
+                setStatus ("Controller " + juce::String (m.getControllerNumber()) + " is the mod wheel, the sustain pedal or a mode switch; move another knob.");
+        }
+    }
+    const bool active = midiActive();
+    if (active != wasActive)
+    {
+        wasActive = active;
+        listeners.call ([] (Listener& l) { l.statusChanged(); });
+    }
+}
+
+void Session::captureMidi()
+{
+    auto track = doc::findById (root(), liveTargetId);
+    if (! track.hasType (ids::TRACK))
+    {
+        setStatus ("Select an instrument or drum machine track to capture onto.");
+        return;
+    }
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const auto notes = capture.notes (now, tempo());
+    if (notes.empty())
+    {
+        setStatus ("Nothing played in the last two minutes to capture.");
+        return;
+    }
+    const Tick bar = tempo().ticksPerBar();
+    const Tick start = gridLineAtOrBefore (playhead(), bar);
+    Tick end = 0;
+    for (const auto& n : notes)
+        end = std::max (end, n.t + n.d);
+    proj->beginGesture ("Capture MIDI");
+    auto region = doc::addClip (*proj, track, start, std::max (bar, ((end + bar - 1) / bar) * bar), "Captured");
+    auto take = doc::addTake (*proj, region, "Captured", "recorded");
+    for (const auto& n : notes)
+        doc::addNote (*proj, take, n.pitch, n.t, n.d, n.velocity);
+    capture.clear();
+    selectRegions ({ region.getProperty (ids::id).toString() });
+    setStatus ("Captured " + juce::String ((int) notes.size()) + " notes onto " + track.getProperty (ids::name).toString() + ".");
 }
 
 // ---- other song-wide actions ---------------------------------------------------------------------------
@@ -950,6 +1189,18 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 void Session::timerCallback()
 {
     audioEngine.collectGarbage();
+
+    // A keyboard plugged in is noticed within about a second.
+    if (++midiPollTicks >= MidiDevices::pollMilliseconds * 30 / 1000)
+    {
+        midiPollTicks = 0;
+        if (const auto found = midi->poll(); ! found.isEmpty())
+        {
+            lastKeyboard = found[0];
+            setStatus ("Found " + found.joinIntoString (", ") + ". It plays " + liveTargetName() + ".");
+        }
+    }
+    handleMidiInput();
 
     if (++autosaveTicks >= autosave::intervalSeconds * 30)
     {

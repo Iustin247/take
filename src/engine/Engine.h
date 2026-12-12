@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Effects.h"
+#include "engine/LiveMidi.h"
 #include "engine/PlanBuilder.h"
 #include "engine/Recorder.h"
 #include "engine/TrackProcessor.h"
@@ -46,6 +47,16 @@ public:
     // Plays one note with a sound, outside the song (clicking a note, a pad, a key). Any thread.
     // Returns false if too many auditions are waiting.
     bool audition (const PatchParams& sound, float pitch, float velocity, double seconds);
+
+    // ---- live MIDI (spec section 8) ------------------------------------------------------------------
+    // Keyboards push here (any thread); the audio thread plays it at the start of the next block.
+    LiveMidiQueue liveMidi;
+    // Where the keys play: a track (by id), or the sound designer's draft. Message thread.
+    void setLiveTrack (const juce::String& trackId);
+    void setLiveDesigner (const PatchParams& draft);
+    void setLiveNone();
+    std::atomic<int> liveNotesPlayed { 0 };     // note-ons so far (the activity dot)
+    int designerVoicesHeld() const noexcept { return designerHeld.load(); }
 
     // ---- recording and monitoring --------------------------------------------------------------------
     // Input is recorded while the transport plays (not during the count-in). See Recorder.
@@ -114,6 +125,26 @@ private:
     std::atomic<double> deviceRate { 0.0 };
     std::atomic<float> mainGain { 1.0f };
     dsp::Smoothed mainSmooth;
+
+    // Live MIDI on the audio thread: the block's events (cleared every block), the target, the designer's voices.
+    void handleLiveMidi() noexcept;
+    void liveToDesigner (const LiveEvent& e) noexcept;
+    void renderDesigner (float* left, float* right, int n) noexcept;
+    std::array<LiveEvent, 1024> liveBlock {};
+    int liveCount = 0;
+    std::atomic<std::uint64_t> liveTarget { 0 };          // a track's idHash, 0 for none
+    std::atomic<bool> liveDesigner { false };
+    std::array<PatchParams, 2> designerDraft {};
+    std::atomic<int> designerDraftIndex { 0 };
+    TrackProcessor* liveProcessor = nullptr;                 // audio thread
+    bool designerNow = false;
+    static constexpr int designerSlots = 8;
+    std::array<Voice, designerSlots> designerVoices {};
+    std::array<PatchParams, designerSlots> designerParams {};
+    bool designerSustain = false;
+    std::array<bool, 128> designerSustained {};
+    float liveBend = 0.0f, liveMod = 0.0f;
+    std::atomic<int> designerHeld { 0 };
 
     // Auditions: a lock-free queue from any thread, played by their own voices.
     struct AuditionRequest

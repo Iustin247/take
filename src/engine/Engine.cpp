@@ -1,4 +1,5 @@
 #include "engine/Engine.h"
+#include "core/Hash.h"
 #include "assets/AssetPool.h"
 #include "engine/Dsp.h"
 
@@ -234,6 +235,7 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
 {
     switchPlanIfNew();
     handleCommands();
+    handleLiveMidi();
 
     for (auto* bus : { &mainBus, &reverbBus, &echoBus })
         bus->clear (0, n);
@@ -479,8 +481,171 @@ bool Engine::audition (const PatchParams& sound, float pitch, float velocity, do
     return true;
 }
 
+// ---- live MIDI --------------------------------------------------------------------------------------------
+
+void Engine::setLiveTrack (const juce::String& trackId)
+{
+    liveDesigner.store (false);
+    liveTarget.store (trackId.isEmpty() ? 0 : hashString (hashSeed, trackId));
+}
+
+void Engine::setLiveDesigner (const PatchParams& draft)
+{
+    const int next = 1 - designerDraftIndex.load();
+    designerDraft[(size_t) next] = draft;
+    designerDraftIndex.store (next);
+    liveTarget.store (0);
+    liveDesigner.store (true);
+}
+
+void Engine::setLiveNone()
+{
+    liveDesigner.store (false);
+    liveTarget.store (0);
+}
+
+void Engine::handleLiveMidi() noexcept
+{
+    // The block's events: everything waiting, then the buffer is spent (nothing carries over).
+    liveCount = liveMidi.pop (liveBlock.data(), (int) liveBlock.size());
+
+    // The target, found in this plan (a processor not in it may be gone).
+    TrackProcessor* target = nullptr;
+    bool stillThere = false;
+    const auto hash = liveTarget.load();
+    const bool toDesigner = liveDesigner.load();
+    if (current != nullptr)
+        for (const auto& tp : current->tracks)
+        {
+            if (hash != 0 && tp.idHash == hash)
+                target = tp.processor.get();
+            stillThere = stillThere || tp.processor.get() == liveProcessor;
+        }
+    if (! stillThere)
+        liveProcessor = nullptr;
+
+    // A new target: the notes held on the old one are released.
+    if (target != liveProcessor || toDesigner != designerNow)
+    {
+        if (liveProcessor != nullptr)
+            liveProcessor->releaseLive();
+        if (designerNow)
+        {
+            for (auto& v : designerVoices)
+                v.release();
+            designerSustain = false;
+            designerSustained.fill (false);
+        }
+        liveProcessor = target;
+        designerNow = toDesigner;
+        if (liveProcessor != nullptr)
+            liveProcessor->liveExpression (liveBend, liveMod);
+    }
+
+    for (int i = 0; i < liveCount; ++i)
+    {
+        const auto& e = liveBlock[(size_t) i];
+        const int status = e.data[0] & 0xf0;
+        const bool on = status == 0x90 && e.data[2] > 0;
+        const bool off = status == 0x80 || (status == 0x90 && e.data[2] == 0);   // velocity 0 is a note-off
+        if (on)
+            liveNotesPlayed.fetch_add (1);
+        if (status == 0xe0)
+            liveBend = (float) (((e.data[2] << 7) | e.data[1]) - 8192) / 8192.0f * 2.0f;   // two semitones
+        else if (status == 0xb0 && e.data[1] == 1)
+            liveMod = e.data[2] / 127.0f;
+
+        if (designerNow)
+            liveToDesigner (e);
+        else if (liveProcessor != nullptr)
+        {
+            if (on)
+                liveProcessor->liveNoteOn (e.data[1], e.data[2] / 127.0f);
+            else if (off)
+                liveProcessor->liveNoteOff (e.data[1]);
+            else if (status == 0xb0 && e.data[1] == 64)
+                liveProcessor->liveSustain (e.data[2] >= 64);
+            else if (status == 0xb0 && e.data[1] == 123)
+                liveProcessor->releaseLive();   // all notes off
+        }
+    }
+    if (liveCount > 0 && liveProcessor != nullptr)
+        liveProcessor->liveExpression (liveBend, liveMod);
+    if (liveCount > 0)
+        for (auto& v : designerVoices)
+            if (v.isActive())
+                v.setLive (liveBend, liveMod);
+}
+
+void Engine::liveToDesigner (const LiveEvent& e) noexcept
+{
+    const int status = e.data[0] & 0xf0;
+    const int pitch = e.data[1] & 0x7f;
+    const auto uid = 0xde51900000000000ull | (std::uint64_t) pitch;
+    if (status == 0x90 && e.data[2] > 0)
+    {
+        int slot = 0;
+        for (int i = 0; i < designerSlots; ++i)
+        {
+            if (! designerVoices[(size_t) i].isActive() || designerVoices[(size_t) i].uid() == uid)
+            {
+                slot = i;
+                break;
+            }
+            if (designerVoices[(size_t) i].age() > designerVoices[(size_t) slot].age())
+                slot = i;
+        }
+        designerParams[(size_t) slot] = designerDraft[(size_t) designerDraftIndex.load()];
+        Voice::Start s;
+        s.params = &designerParams[(size_t) slot];
+        s.pitch = (float) pitch;
+        s.velocity = e.data[2] / 127.0f;
+        s.uid = uid;
+        s.endSample = std::numeric_limits<std::int64_t>::max();
+        designerVoices[(size_t) slot].start (s, sr);
+        designerVoices[(size_t) slot].setLive (liveBend, liveMod);
+        designerSustained[(size_t) pitch] = false;
+    }
+    else if (status == 0x80 || status == 0x90)
+    {
+        if (designerSustain)
+            designerSustained[(size_t) pitch] = true;
+        else
+            for (auto& v : designerVoices)
+                if (v.isActive() && v.uid() == uid)
+                    v.release();
+    }
+    else if (status == 0xb0 && e.data[1] == 64)
+    {
+        designerSustain = e.data[2] >= 64;
+        if (! designerSustain)
+            for (int p = 0; p < 128; ++p)
+                if (designerSustained[(size_t) p])
+                {
+                    designerSustained[(size_t) p] = false;
+                    for (auto& v : designerVoices)
+                        if (v.isActive() && v.uid() == (0xde51900000000000ull | (std::uint64_t) p))
+                            v.release();
+                }
+    }
+}
+
+void Engine::renderDesigner (float* left, float* right, int n) noexcept
+{
+    int held = 0;
+    for (auto& v : designerVoices)
+        if (v.isActive())
+        {
+            v.render (left, right, n);
+            held += v.isReleased() ? 0 : 1;
+        }
+    designerHeld.store (held);
+}
+
 void Engine::renderAuditions (float* left, float* right, int n) noexcept
 {
+    renderDesigner (left, right, n);
+
     // Take new requests.
     {
         const auto scope = auditionFifo.read (auditionFifo.getNumReady());

@@ -54,6 +54,7 @@ void SmartControlsView::rebuild()
         b.get = [this, t, i] { return smart::get (session.root(), t, i); };
         b.set = [project, t, i] (double v) mutable { smart::set (*project, t, i, v); };
         b.format = [info] (double v) { return smart::format (info, v); };
+        b.learnKey = "smart:" + juce::String (i);   // by position: the same knob on every track
         b.extraMenu = [this, t, i] (juce::PopupMenu& m) mutable
         {
             m.addItem ("Automate", true, false, [this, t, i] () mutable
@@ -68,7 +69,6 @@ void SmartControlsView::rebuild()
                 automation::show (session.project(), t, param);
                 session.setStatus ("Showing the " + automation::targetFor (t, param).name + " lane under " + t.getProperty (ids::name).toString() + ".");
             });
-            m.addItem ("MIDI learn (with a MIDI keyboard, coming in stage 7)", false, false, [] {});
         };
         auto knob = std::make_unique<Knob> (session);
         knob->setBinding (b);

@@ -2,6 +2,8 @@
 
 #include "assets/AssetPool.h"
 #include "core/AutoSave.h"
+#include "core/MidiRules.h"
+#include "engine/MidiDevices.h"
 #include "core/Project.h"
 #include "engine/Engine.h"
 #include "ui/Commands.h"
@@ -27,6 +29,7 @@ public:
     {
         bool openAudioDevice = true;   // the self-test and screenshot mode run without one
         bool usePrefs = true;
+        bool openMidi = true;          // the self-test injects MIDI instead
     };
 
     explicit Session (Options options);
@@ -150,6 +153,27 @@ public:
     void stopHearing();
     bool isHearingCopy() const noexcept { return hearing; }
 
+    // ---- MIDI keyboards (spec section 8) ----------------------------------------------------------------
+    MidiDevices& midiDevices() noexcept { return *midi; }
+    juce::String liveTarget() const { return liveTargetId; }          // "designer", a track id, or empty
+    juce::String liveTargetName() const;                              // "Felt piano", "the Sound designer"
+    juce::String keyboardName() const { return lastKeyboard; }
+    bool midiActive() const;                                          // a note in the last 300 ms
+    void updateLiveTarget();
+    // The Sound designer's draft while it is open (nullptr when it closes).
+    void setDesignerDraft (const PatchParams* draft);
+    // MIDI learn: the next controller moved drives `target` ("smart:3" or a control's key).
+    MidiLearn& midiLearn() noexcept { return learn; }
+    void startLearn (const juce::String& target, const juce::String& name);
+    // Controls register so learned controllers can move them.
+    void registerControl (const juce::String& key, const void* owner, std::function<void (double normal)> setter);
+    void unregisterControl (const void* owner);
+    // Turns the last two minutes played (without recording) into a region on the keys' track.
+    void captureMidi();
+    MidiCapture& midiCapture() noexcept { return capture; }
+    // Handles what arrived from keyboards (the timer calls it; the self-test too).
+    void handleMidiInput();
+
     // ---- the live grid (spec section 6). Launching is never saved.
     enum class CellState { Off, Queued, Playing, Stopping };
     // Starts a loop on the next bar (starting the transport if needed), or stops it on the next bar.
@@ -237,6 +261,20 @@ private:
     int inspectorW = 268, lowerH = 330;
     std::vector<Workspace> ownWorkspaces;
     juce::String workspace;
+
+    std::unique_ptr<MidiDevices> midi;
+    MidiLearn learn;
+    MidiCapture capture;
+    juce::String liveTargetId, lastKeyboard;
+    double lastNoteSeconds = -10.0;
+    bool wasActive = false;
+    int midiPollTicks = 0;
+    std::optional<PatchParams> designerDraft;
+    struct RecordedNote { Tick t; int pitch; int velocity; };
+    std::vector<RecordedNote> midiTake;
+    std::map<juce::String, std::vector<std::pair<const void*, std::function<void (double)>>>> controlSetters;
+    void applyLearned (const juce::String& target, float normal);
+    void saveLearn();
     ChordKind chord = ChordKind::Off;
     Tick stoppedAt = 0;
     std::int64_t lastPublishedPosition = -1;

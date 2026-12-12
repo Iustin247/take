@@ -57,7 +57,16 @@ public:
     // that span the new position.
     void jumpTo (const TrackPlan& plan, std::int64_t position) noexcept;
 
-    void releaseAll() noexcept;
+    void releaseAll() noexcept;   // not the notes held on a keyboard
+
+    // ---- live playing from a MIDI keyboard (audio thread) ----------------------------------------------
+    static constexpr std::uint64_t liveBit = 1ull << 63;
+    void liveNoteOn (int pitch, float velocity) noexcept;
+    void liveNoteOff (int pitch) noexcept;
+    void liveSustain (bool down) noexcept;
+    void liveExpression (float bendSemitones, float modWheel) noexcept;
+    void releaseLive() noexcept;
+    int liveVoices() const noexcept;
 
     // ---- the live grid (any thread). Launching is never saved.
     // Plays plan.cells[index] from song sample `start` (the track's arrangement is silent meanwhile).
@@ -123,6 +132,12 @@ private:
     std::array<Voice, maxVoices> voices;
     std::array<PatchParams, kMaxRows> params {};
     std::array<SamplerConfig, kMaxRows> samplers {};   // copied from the plan, so voices never point into one
+    TrackKind liveKind = TrackKind::Midi;
+    int liveRows = 1;
+    std::array<int, kMaxRows> liveRowPitch {};
+    bool sustainDown = false;
+    std::array<bool, 128> sustained {};
+    float bend = 0.0f, mod = 0.0f;
     size_t cursor = 0;
     float lastPitch = -1.0f;
 

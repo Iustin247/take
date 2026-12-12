@@ -47,6 +47,7 @@ int runScreenshot (const juce::StringArray& args)
         ui::Session::Options options;
         options.openAudioDevice = false;
         options.usePrefs = false;
+        options.openMidi = false;
         ui::Session session (options);
         ui::MainComponent main (session);
         main.setSize (width, height);
