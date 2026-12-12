@@ -2,6 +2,7 @@
 #include "core/Paths.h"
 #include "core/Automation.h"
 #include "core/Comp.h"
+#include "ui/panes/SoundDesigner.h"
 #include "core/FxTable.h"
 #include "core/History.h"
 
@@ -62,11 +63,14 @@ int runScreenshot (const juce::StringArray& args)
         // Panes and the selected region
         if (args.contains ("--inspector"))
             session.showInspector (true);
+        if (args.contains ("--library"))
+            session.showLibrary (true);
         const auto lowerArg = argAfter (args, "--lower");
         if (lowerArg == "editor") session.setLowerPane (ui::LowerPane::Editor);
         else if (lowerArg == "mixer") session.setLowerPane (ui::LowerPane::Mixer);
         else if (lowerArg == "takes") session.setLowerPane (ui::LowerPane::Takes);
         else if (lowerArg == "smart") session.setLowerPane (ui::LowerPane::Smart);
+        else if (lowerArg == "sound") session.setLowerPane (ui::LowerPane::Sound);
         else if (lowerArg == "none") session.setLowerPane (ui::LowerPane::None);
         if (const auto regionName = argAfter (args, "--region"); regionName.isNotEmpty())
         {
@@ -118,6 +122,10 @@ int runScreenshot (const juce::StringArray& args)
         }
         session.flushPlan();
         main.resized();
+
+        if (const auto page = argAfter (args, "--page"); page.isNotEmpty())
+            if (auto* designer = main.lowerPane().contentAs<ui::SoundDesigner>())
+                designer->setPage (page.getIntValue());
 
         // Sheets: --sheet workflow:<id> | snapshots | loudness | deliverables | recover
         if (const auto sheet = argAfter (args, "--sheet"); sheet.isNotEmpty())

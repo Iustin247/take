@@ -62,7 +62,7 @@ namespace
 } // namespace
 
 MainComponent::MainComponent (Session& s)
-    : session (s), top (s), inspector (s), arrange (s), lower (s),
+    : session (s), top (s), inspector (s), arrange (s), lower (s), library (s),
       sideGap (true, [this] { dragStartWidth = session.inspectorWidth(); },
                [this] (int d) { session.setPaneSizes (dragStartWidth + (session.inspectorOnRight() ? -d : d), session.lowerHeight()); }),
       lowerGap (false, [this] { dragStartHeight = session.lowerHeight(); },
@@ -81,6 +81,7 @@ MainComponent::MainComponent (Session& s)
     addChildComponent (inspector);
     addAndMakeVisible (arrange);
     addChildComponent (lower);
+    addChildComponent (library);
     addChildComponent (sideGap);
     addChildComponent (lowerGap);
     addAndMakeVisible (status);
@@ -108,6 +109,8 @@ juce::Component* MainComponent::paneNamed (const juce::String& name)
         return &inspector;
     if (name == "lower")
         return &lower;
+    if (name == "library")
+        return &library;
     return nullptr;
 }
 
@@ -135,6 +138,18 @@ void MainComponent::resized()
         const auto gap = session.inspectorOnRight() ? panes.removeFromRight (Theme::gap) : panes.removeFromLeft (Theme::gap);
         inspector.setBounds (area);
         sideGap.setBounds (gap);
+        paneBounds.add (area);
+    }
+
+    // The Library sits on the other side from the Inspector.
+    library.setVisible (session.libraryShown());
+    if (session.libraryShown())
+    {
+        const int w = juce::jlimit (200, juce::jmax (200, panes.getWidth() / 3), 240);
+        const bool right = ! session.inspectorOnRight();
+        const auto area = right ? panes.removeFromRight (w) : panes.removeFromLeft (w);
+        right ? panes.removeFromRight (Theme::gap) : panes.removeFromLeft (Theme::gap);
+        library.setBounds (area);
         paneBounds.add (area);
     }
 
@@ -848,6 +863,12 @@ void MainComponent::registerCommands()
         add ("workflows.region." + id, w.name + "...", "Workflows", {},
              [this, id] { showSheet (std::make_unique<WorkflowSheet> (session, id)); }, {}, {}, true);
     }
+    add ("view.panes.library", "Library", "View", { key ('Y') }, [&s] { s.showLibrary (! s.libraryShown()); }, {},
+         [&s] { return s.libraryShown(); });
+    add ("view.panes.soundDesigner", "Sound designer", "View", { key ('Y', shift()) }, [&s]
+    {
+        s.setLowerPane (s.lowerPane() == LowerPane::Sound ? LowerPane::None : LowerPane::Sound);
+    }, {}, [&s] { return s.lowerPane() == LowerPane::Sound; });
     add ("view.panes.smart", "Smart Controls", "View", { key ('B') }, [&s]
     {
         s.setLowerPane (s.lowerPane() == LowerPane::Smart ? LowerPane::None : LowerPane::Smart);

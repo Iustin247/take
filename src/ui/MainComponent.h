@@ -3,6 +3,7 @@
 #include "ui/Session.h"
 #include "ui/editors/ArrangementView.h"
 #include "ui/panes/Inspector.h"
+#include "ui/panes/Library.h"
 #include "ui/panes/LowerPane.h"
 #include "ui/panes/Panes.h"
 #include "ui/panes/Sheets.h"
@@ -40,7 +41,8 @@ public:
     juce::PopupMenu regionMenu();
 
     // The panes that can be shown on their own (screenshot mode, View menu).
-    static juce::StringArray paneNames() { return { "arrangement", "inspector", "lower" }; }
+    static juce::StringArray paneNames() { return { "arrangement", "inspector", "lower", "library" }; }
+    LibraryPane& libraryPane() noexcept { return library; }
     juce::Component* paneNamed (const juce::String& name);
 
     // Asks before throwing away unsaved edits; calls `then` unless the user cancels.
@@ -87,6 +89,7 @@ private:
     Inspector inspector;
     ArrangementView arrange;
     LowerPaneView lower;
+    LibraryPane library;
     GapHandle sideGap, lowerGap;
     int dragStartWidth = 0, dragStartHeight = 0;
     std::uint64_t humanizeSeed = 1;

@@ -314,6 +314,12 @@ void Session::showInspector (bool show)
     listeners.call ([] (Listener& l) { l.viewChanged(); });
 }
 
+void Session::showLibrary (bool show)
+{
+    library = show;
+    listeners.call ([] (Listener& l) { l.viewChanged(); });
+}
+
 void Session::setInspectorOnRight (bool right)
 {
     inspectorRight = right;

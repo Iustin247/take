@@ -79,6 +79,8 @@ public:
     void showInspector (bool show);
     bool inspectorOnRight() const noexcept { return inspectorRight; }
     void setInspectorOnRight (bool right);
+    bool libraryShown() const noexcept { return library; }
+    void showLibrary (bool show);
     LowerPane lowerPane() const noexcept { return lower; }
     void setLowerPane (LowerPane pane);
     static juce::String lowerPaneName (LowerPane pane);
@@ -197,7 +199,7 @@ private:
     bool dirty = false;
     bool planStale = false;   // false while only mixer settings changed
     TimeAxis timeAxis { 40.0, 0 };
-    bool inspector = false, inspectorRight = false, scaleSnap = false;
+    bool inspector = false, inspectorRight = false, scaleSnap = false, library = false;
     LowerPane lower = LowerPane::None;
     int inspectorW = 268, lowerH = 330;
     ChordKind chord = ChordKind::Off;
