@@ -238,6 +238,7 @@ TopBar::TopBar (Session& s)
     };
     bind (returnButton, "transport.return");
     bind (play, "transport.play");
+    bind (record, "transport.record");
     bind (cycle, "transport.cycle");
     bind (metronome, "transport.metronome");
     bind (undoButton, "edit.undo");
@@ -246,6 +247,7 @@ TopBar::TopBar (Session& s)
 
     cycle.setOnColour (Theme::get().c().accent);
     metronome.setOnColour (Theme::get().c().accent);
+    record.setOnColour (Theme::get().c().record);
 
     toolButton.setLabel ("Tool");
     toolButton.buildMenu = [this]
@@ -283,13 +285,13 @@ TopBar::TopBar (Session& s)
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&metronome));
     };
 
-    for (auto* b : std::initializer_list<juce::Component*> { &menuButton, &returnButton, &play, &cycle, &transport, &metronome,
+    for (auto* b : std::initializer_list<juce::Component*> { &menuButton, &returnButton, &play, &record, &cycle, &transport, &metronome,
                                                               &toolButton, &undoButton, &redoButton, &viewButton, &searchButton })
         addAndMakeVisible (b);
 
     for (auto* b : { &menuButton, &toolButton, &viewButton })
         b->setOnTopBar (true);
-    for (auto* b : { &returnButton, &cycle, &metronome, &undoButton, &redoButton, &searchButton })
+    for (auto* b : { &returnButton, &record, &cycle, &metronome, &undoButton, &redoButton, &searchButton })
         b->setOnTopBar (true);
 
     refresh();
@@ -324,6 +326,8 @@ void TopBar::refresh()
     play.setIcon (playing ? Icon::Stop : Icon::Play);
     play.setTooltip (commands.tooltip ("transport.play"));
     returnButton.setTooltip (commands.tooltip ("transport.return"));
+    record.setToggleState (session.isRecording(), juce::dontSendNotification);
+    record.setTooltip (session.isRecording() ? "Stop recording (R)" : "Record on the armed tracks (R). Right-click the metronome for a count-in.");
     cycle.setToggleState ((bool) session.root().getProperty (ids::loopOn, false), juce::dontSendNotification);
     cycle.setTooltip (commands.tooltip ("transport.cycle"));
     metronome.setToggleState (session.metronomeOn(), juce::dontSendNotification);
@@ -341,6 +345,7 @@ void TopBar::refresh()
 
 void TopBar::appearanceChanged()
 {
+    record.setOnColour (Theme::get().c().record);
     cycle.setOnColour (Theme::get().c().accent);
     metronome.setOnColour (Theme::get().c().accent);
     resized();
@@ -389,7 +394,7 @@ void TopBar::resized()
 
     // Middle: return, play, cycle, display, metronome. Centred, unless that would collide.
     transport.setShowClock (getWidth() >= compactBelow);
-    const int clusterWidth = h + gap + h + gap + h + gap + transport.idealWidth() + gap + h;
+    const int clusterWidth = h + gap + h + gap + h + gap + h + gap + transport.idealWidth() + gap + h;
     const int titleMin = 90;
     int x = (getWidth() - clusterWidth) / 2;
     x = juce::jmin (x, rightStart - clusterWidth);
@@ -399,6 +404,8 @@ void TopBar::resized()
     returnButton.setBounds (middle.removeFromLeft (h));
     middle.removeFromLeft (gap);
     play.setBounds (middle.removeFromLeft (h).expanded (2));
+    middle.removeFromLeft (gap);
+    record.setBounds (middle.removeFromLeft (h));
     middle.removeFromLeft (gap);
     cycle.setBounds (middle.removeFromLeft (h));
     middle.removeFromLeft (gap);

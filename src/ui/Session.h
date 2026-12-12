@@ -1,6 +1,7 @@
 #pragma once
 
 #include "assets/AssetPool.h"
+#include "core/AutoSave.h"
 #include "core/Project.h"
 #include "engine/Engine.h"
 #include "ui/Commands.h"
@@ -12,7 +13,7 @@
 namespace take::ui
 {
 enum class Tool { Pointer, Split, Pencil };
-enum class LowerPane { None, Editor, Mixer };
+enum class LowerPane { None, Editor, Mixer, Takes };
 
 // Everything one open song needs: the project, its audio, the engine and audio device, and the
 // view state shared by the panes (selection, tool, zoom). Message thread only.
@@ -104,8 +105,34 @@ public:
     void toggleCycle();
     void setCycle (Tick start, Tick end);
 
+    // ---- recording (spec section 4) -----------------------------------------------------------------
+    // Starts recording on the armed audio tracks (with the count-in), or stops and keeps the takes.
+    void toggleRecord();
+    bool isRecording() const noexcept { return recording; }
+    Tick recordStart() const noexcept { return recordFrom; }
+    // Arming opens the device's inputs the first time (the microphone is not opened before that).
+    void setArm (const juce::String& trackId, bool on);
+    void setMonitor (const juce::String& trackId, bool on);
+    int numInputChannels() const;
+
+    // ---- other song-wide actions -------------------------------------------------------------------
+    // Imports files as new tracks at the playhead. One undo step.
+    void importFiles (const juce::Array<juce::File>& files);
+    // Opens an auto-saved song (it gets no file: Save asks where).
+    juce::Result recover (const autosave::Entry& entry);
+    // Writes the auto-save now if the song changed since the last one (the timer does this every 90 s).
+    void autoSaveNow();
+    juce::String autoSaveKey() const { return autosaveKey; }
+
+    // "Hear proposed": plays a changed copy of the song from rom without touching the song.
+    void hearCopy (const juce::ValueTree& copy, Tick from);
+    void stopHearing();
+    bool isHearingCopy() const noexcept { return hearing; }
+
     // Advances the engine by hand when there is no audio device (self-test).
     void pumpAudio (int numSamples);
+    // The same, with a test signal on input 1 and 2 (the self-test records with it).
+    void pumpAudioWithInput (int numSamples);
     bool hasAudioDevice() const noexcept { return deviceOpen; }
     juce::AudioDeviceManager& deviceManager() noexcept { return devices; }
     juce::String deviceName() const;
@@ -140,6 +167,9 @@ private:
     void loadPrefs();
     void savePrefs();
     void reprepareForDevice();
+    void syncMonitors();
+    bool ensureInputs();
+    void finishRecording();
 
     void valueTreePropertyChanged (juce::ValueTree& node, const juce::Identifier& property) override;
     void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { planStale = true; edited(); }
@@ -175,5 +205,12 @@ private:
     std::int64_t lastPublishedPosition = -1;
     juce::String statusText;
     juce::ListenerList<Listener> listeners;
+
+    bool recording = false, hearing = false;
+    Tick recordFrom = 0;
+    bool changedSinceAutosave = false;
+    juce::String autosaveKey;
+    int autosaveTicks = 0;
+    std::int64_t inputClock = 0;
 };
 } // namespace take::ui

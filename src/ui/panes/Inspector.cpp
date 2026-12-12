@@ -3,6 +3,7 @@
 #include "core/PatternEdits.h"
 #include "core/Quantize.h"
 #include "core/RegionEdits.h"
+#include "engine/Recording.h"
 #include "ui/panes/Panes.h"
 
 namespace take::ui
@@ -309,6 +310,30 @@ void Inspector::rebuild()
                         const auto id = session.project().newId ('p');
                         doc::container (session.root(), ids::PATCHES).appendChild (patchToTree (*findFactorySound (name), id), session.project().um());
                         t.setProperty (ids::patch, id, session.project().um());
+                    });
+                }
+                return m;
+            });
+        }
+
+        if (kind == TrackKind::Audio)
+        {
+            addDropdown ("Input", [track]
+            {
+                int first = 0, num = 1;
+                recording::parseInput (track.getProperty (ids::input).toString(), first, num);
+                return num == 2 ? juce::String (first + 1) + "+" + juce::String (first + 2) : juce::String (first + 1);
+            }, [this, track]
+            {
+                juce::PopupMenu m;
+                m.addSectionHeader ("Record from input");
+                for (const auto& choice : recording::inputChoices (juce::jmax (2, session.numInputChannels())))
+                {
+                    auto t = track;
+                    m.addItem (choice.contains ("+") ? "Inputs " + choice + " (stereo)" : "Input " + choice, [this, t, choice] () mutable
+                    {
+                        session.project().beginGesture ("Input");
+                        t.setProperty (ids::input, choice, session.project().um());
                     });
                 }
                 return m;

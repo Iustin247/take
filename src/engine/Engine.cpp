@@ -283,6 +283,8 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
 
         if (length > 0)
         {
+            if (liveInputs != nullptr)
+                recorder.capture (liveInputs, liveNumInputs, liveOffset + done, (int) length, pos);
             renderTracks (done, pos, (int) length, true);
             if (metronomeOn.load())
                 addBeatClicks (done, pos, pos + length);
@@ -318,6 +320,8 @@ void Engine::processBlock (float* left, float* right, int n) noexcept
     mainBus.addFrom (1, 0, reverbBus, 1, 0, n, reverbReturn.load());
     mainBus.addFrom (0, 0, echoBus, 0, 0, n, echoReturn.load());
     mainBus.addFrom (1, 0, echoBus, 1, 0, n, echoReturn.load());
+
+    mixMonitors (n);
 
     // Auditions, then the Main level and meters.
     renderAuditions (mainBus.getWritePointer (0), mainBus.getWritePointer (1), n);
@@ -364,6 +368,7 @@ void Engine::process (float* const* outputs, int numOutputs, int numSamples) noe
     while (done < numSamples)
     {
         const int n = juce::jmin (maxBlock, numSamples - done);
+        liveOffset = done;
         if (left != nullptr && right != nullptr)
             processBlock (left + done, right + done, n);
         else if (left != nullptr)
@@ -385,7 +390,6 @@ void Engine::process (float* const* outputs, int numOutputs, int numSamples) noe
 void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs,
                                                int numOutputs, int numSamples, const juce::AudioIODeviceCallbackContext&)
 {
-    juce::ignoreUnused (inputs, numInputs);
     if (deviceRate.load() != sr)
     {
         for (int ch = 0; ch < numOutputs; ++ch)
@@ -393,7 +397,64 @@ void Engine::audioDeviceIOCallbackWithContext (const float* const* inputs, int n
                 juce::FloatVectorOperations::clear (outputs[ch], numSamples);
         return;
     }
+    processWithInputs (inputs, numInputs, outputs, numOutputs, numSamples);
+}
+
+void Engine::processWithInputs (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs, int numSamples) noexcept
+{
+    liveInputs = inputs;
+    liveNumInputs = numInputs;
     process (outputs, numOutputs, numSamples);
+    liveInputs = nullptr;
+    liveNumInputs = 0;
+}
+
+void Engine::setMonitor (int slot, int firstChannel, int numChannels, float gain, float pan) noexcept
+{
+    if (slot < 0 || slot >= maxMonitors)
+        return;
+    auto& m = monitors[(size_t) slot];
+    m.gain.store (gain);
+    m.pan.store (pan);
+    m.num.store (juce::jlimit (1, 2, numChannels));
+    m.first.store (firstChannel);
+}
+
+void Engine::clearMonitors() noexcept
+{
+    for (auto& m : monitors)
+        m.first.store (-1);
+}
+
+void Engine::mixMonitors (int n) noexcept
+{
+    if (liveInputs == nullptr)
+        return;
+    float peak = 0.0f;
+    for (auto& m : monitors)
+    {
+        const int first = m.first.load();
+        if (first < 0)
+            continue;
+        const int num = m.num.load();
+        float gl = 1.0f, gr = 1.0f;
+        dsp::panGains (m.pan.load(), gl, gr);
+        const float g = m.gain.load();
+        for (int c = 0; c < num; ++c)
+        {
+            const int ch = first + c;
+            if (ch >= liveNumInputs || liveInputs[ch] == nullptr)
+                continue;
+            const float* in = liveInputs[ch] + liveOffset;
+            peak = juce::jmax (peak, juce::FloatVectorOperations::findMaximum (in, n), -juce::FloatVectorOperations::findMinimum (in, n));
+            // Mono input goes to both sides; stereo keeps its sides.
+            if (num == 1 || c == 0)
+                mainBus.addFrom (0, 0, in, n, g * gl);
+            if (num == 1 || c == 1)
+                mainBus.addFrom (1, 0, in, n, g * gr);
+        }
+    }
+    inputPeak.store (peak);
 }
 
 void Engine::audioDeviceAboutToStart (juce::AudioIODevice* device)

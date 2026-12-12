@@ -44,13 +44,12 @@ public:
 
         mute->onClick = [this] { toggle (ids::mute, "Mute"); };
         solo->onClick = [this] { toggle (ids::solo, "Solo"); };
+        arm->onClick = [this] { session.setArm (idOf (track), ! (bool) track.getProperty (ids::arm, false)); };
+        monitor->onClick = [this] { session.setMonitor (idOf (track), ! (bool) track.getProperty (ids::monitor, false)); };
         mute->setTooltip ("Mute this track (M)");
         solo->setTooltip ("Solo this track (S)");
-        // Recording comes with the recording stage; until then these show the track's setting but cannot change it.
-        arm->setEnabled (false);
-        monitor->setEnabled (false);
-        arm->setTooltip ("Arm for recording (Ctrl+Alt+R)");
-        monitor->setTooltip ("Hear the input (Ctrl+Alt+I)");
+        arm->setTooltip ("Arm for recording (Ctrl+Alt+R). Opens the audio input the first time.");
+        monitor->setTooltip ("Hear the input while armed (Ctrl+Alt+I)");
 
         if (doc::kindOf (track) == TrackKind::Group)
         {
@@ -604,6 +603,17 @@ void ArrangementView::paintRuler (juce::Graphics& g)
         g.fillRoundedRectangle (band.toFloat(), 3.0f);
     }
 
+    // Punch range: a red line under the cycle band.
+    if ((bool) session.root().getProperty (ids::punchOn, false))
+    {
+        const Tick pi = doc::getTick (session.root(), ids::punchIn), po = doc::getTick (session.root(), ids::punchOut);
+        if (po > pi)
+        {
+            g.setColour (c.record);
+            g.fillRoundedRectangle (juce::Rectangle<int> (xForTick (pi), area.getY() + cycleBandHeight + 3, xForTick (po) - xForTick (pi), 3).toFloat(), 1.5f);
+        }
+    }
+
     g.setFont (Theme::get().mono (11.0f));
     for (Tick t = first; t <= last; t += bar)
     {
@@ -618,6 +628,22 @@ void ArrangementView::paintRuler (juce::Graphics& g)
             g.drawText (juce::String (barNumber), x + 4, area.getY() + cycleBandHeight + 3, 40, area.getHeight() - cycleBandHeight - 4,
                         juce::Justification::centredLeft, false);
         }
+    }
+
+    // Comments: small speech marks at the bottom of the ruler.
+    for (const auto& comment : doc::container (session.root(), ids::COMMENTS))
+    {
+        const auto r = commentBounds (idOf (comment)).toFloat();
+        if (r.getRight() < (float) area.getX() || r.getX() > (float) area.getRight())
+            continue;
+        juce::Path bubble;
+        bubble.addRoundedRectangle (r.withTrimmedBottom (3.0f), 2.5f);
+        bubble.addTriangle (r.getX() + 2.0f, r.getBottom() - 4.0f, r.getX() + 7.0f, r.getBottom() - 4.0f, r.getX() + 2.0f, r.getBottom());
+        g.setColour (c.text.withAlpha (0.85f));
+        g.fillPath (bubble);
+        g.setColour (c.arrangement);
+        for (int line = 0; line < 2; ++line)
+            g.fillRect (r.getX() + 3.0f, r.getY() + 3.0f + (float) line * 3.0f, r.getWidth() - 6.0f - (float) line * 3.0f, 1.2f);
     }
 
     // Playhead marker
@@ -693,6 +719,25 @@ void ArrangementView::paintLanes (juce::Graphics& g)
         }
     }
 
+    // Recording: red over the armed audio tracks, from where recording started to the playhead.
+    if (session.isRecording())
+    {
+        const int x1 = xForTick (session.recordStart()), x2 = xForTick (session.playhead());
+        for (const auto& row : rowList)
+        {
+            if (doc::kindOf (row.track) != TrackKind::Audio || ! (bool) row.track.getProperty (ids::arm, false) || x2 <= x1)
+                continue;
+            const auto r = juce::Rectangle<int> (x1, lanes.getY() + row.y - scrollY + 2, x2 - x1, row.height - 5);
+            g.setColour (c.record.withAlpha (0.35f));
+            g.fillRoundedRectangle (r.toFloat(), Theme::regionRadius);
+            g.setColour (c.record);
+            g.drawRoundedRectangle (r.toFloat().reduced (0.5f), Theme::regionRadius, 1.0f);
+            g.setColour (c.text);
+            g.setFont (Theme::get().sans (11.5f, true));
+            g.drawText ("Recording", r.reduced (6, 2).removeFromTop (14), juce::Justification::centredLeft, true);
+        }
+    }
+
     // Marquee
     if (drag == Drag::Marquee && ! marquee.isEmpty())
     {
@@ -732,6 +777,20 @@ void ArrangementView::paintRegion (juce::Graphics& g, const juce::ValueTree& cli
         juce::Graphics::ScopedSaveState s (g);
         g.reduceClipRegion (strip.withTrimmedRight (2));
         auto text = strip.reduced (6, 0);
+        int numTakes = 0;
+        for (const auto& child : clip)
+            numTakes += child.hasType (ids::TAKE) ? 1 : 0;
+        if (numTakes > 1 && strip.getWidth() > 90)
+        {
+            const auto badge = takeBadgeBounds (idOf (clip));
+            g.setColour (ink.withAlpha (0.16f));
+            g.fillRoundedRectangle (badge.toFloat().reduced (0.0f, 2.0f), 4.0f);
+            g.setColour (ink);
+            g.setFont (Theme::get().mono (10.5f));
+            const bool comped = clip.getChildWithName (ids::COMP).getNumChildren() > 0;
+            g.drawText (juce::String (numTakes) + (comped ? " comp" : " takes"), badge, juce::Justification::centred, false);
+            text.setRight (badge.getX() - 4);
+        }
         if (locked)
         {
             drawIcon (g, Icon::Lock, text.removeFromRight (14).toFloat().withSizeKeepingCentre (15.0f, 15.0f), ink.withAlpha (0.8f), 1.6f);
@@ -890,6 +949,36 @@ void ArrangementView::paintPattern (juce::Graphics& g, const juce::ValueTree& cl
     }
 }
 
+juce::Rectangle<int> ArrangementView::commentBounds (const juce::String& commentId) const
+{
+    const auto comment = doc::findById (session.root(), commentId);
+    if (! comment.hasType (ids::COMMENT))
+        return {};
+    const auto area = rulerArea();
+    return { xForTick (doc::getTick (comment, ids::t)) - 1, area.getBottom() - 15, 13, 13 };
+}
+
+juce::Rectangle<int> ArrangementView::takeBadgeBounds (const juce::String& regionId) const
+{
+    const auto r = regionBounds (regionId);
+    if (r.isEmpty() || r.getWidth() <= 90)
+        return {};
+    return { r.getRight() - 6 - 58, r.getY(), 58, juce::jmin (17, r.getHeight()) };
+}
+
+juce::String ArrangementView::getTooltip()
+{
+    const auto p = getMouseXYRelative();
+    for (const auto& comment : doc::container (session.root(), ids::COMMENTS))
+        if (commentBounds (idOf (comment)).expanded (2).contains (p))
+            return comment.getProperty (ids::text).toString() + " (click to edit)";
+    for (const auto& row : rowList)
+        for (const auto& clip : visibleRegions (row))
+            if (takeBadgeBounds (idOf (clip)).contains (p))
+                return "Open the take folder: swipe across a take to use that part";
+    return {};
+}
+
 // ---- gestures ------------------------------------------------------------------------------------------
 
 void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int clicks)
@@ -925,6 +1014,14 @@ void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int 
 
     if (rulerArea().contains (p))
     {
+        for (const auto& comment : doc::container (session.root(), ids::COMMENTS))
+            if (commentBounds (idOf (comment)).expanded (2).contains (p))
+            {
+                session.setPlayhead (doc::getTick (comment, ids::t));
+                if (onCommentClicked)
+                    onCommentClicked (idOf (comment));
+                return;
+            }
         const Tick ls = doc::getTick (session.root(), ids::loopStart), le = doc::getTick (session.root(), ids::loopEnd);
         if (p.y < rulerArea().getY() + cycleBandHeight + 3)
         {
@@ -950,6 +1047,21 @@ void ArrangementView::pressAt (juce::Point<int> p, juce::ModifierKeys mods, int 
     if (! lanesArea().contains (p))
         return;
 
+    // The takes badge opens the take folder.
+    for (const auto& row : rowList)
+        for (const auto& clip : visibleRegions (row))
+            if (! mods.isPopupMenu() && takeBadgeBounds (idOf (clip)).contains (p))
+            {
+                int numTakes = 0;
+                for (const auto& child : clip)
+                    numTakes += child.hasType (ids::TAKE) ? 1 : 0;
+                if (numTakes > 1)
+                {
+                    session.selectRegions ({ idOf (clip) });
+                    session.setLowerPane (LowerPane::Takes);
+                    return;
+                }
+            }
     grabKeyboardFocus();
     const auto hit = hitTest (p);
 

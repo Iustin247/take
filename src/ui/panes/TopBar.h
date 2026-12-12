@@ -62,6 +62,7 @@ public:
 
     TransportDisplay& display() noexcept { return transport; }
     juce::Button& playButton() noexcept { return play; }
+    juce::Button& recordButton() noexcept { return record; }
 
 private:
     void refresh();
@@ -76,6 +77,7 @@ private:
     DropdownButton menuButton { "take menu" };
     IconButton returnButton { "Return to start", Icon::Return };
     IconButton play { "Play", Icon::Play, IconButton::Style::Accent };
+    IconButton record { "Record", Icon::Record };
     IconButton cycle { "Cycle", Icon::Cycle };
     TransportDisplay transport;
     IconButton metronome { "Metronome", Icon::Metronome };

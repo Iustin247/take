@@ -3,6 +3,12 @@
 #include "core/ProjectIO.h"
 #include "core/PatternEdits.h"
 #include "core/RegionEdits.h"
+#include "core/AutoSave.h"
+#include "core/Comp.h"
+#include "core/History.h"
+#include "engine/Deliverables.h"
+#include "engine/OfflineRenderer.h"
+#include "ui/editors/TakeFolder.h"
 
 // Take.exe --selftest [log]
 //
@@ -817,6 +823,222 @@ private:
             return expect (tracks == 8 && bounced.isValid() && doc::kindOf (bounced) == TrackKind::Audio && restored,
                            juce::String (tracks) + " tracks after the bounce");
         });
+        add ("R records the armed track; with Cycle on each pass is a take; the take folder comps it", [this]
+        {
+            const auto before = root().createCopy();
+            const auto vocal = findTrack ("Lead vocal");
+            session->selectTrack (idOf (vocal));
+            session->commands().run ("track.arm");
+            const auto tempo = session->tempo();
+            const Tick bar = tempo.ticksPerBar();
+            project().beginGesture ("Cycle");
+            session->setCycle (16 * bar, 17 * bar);   // bar 17, after the song
+            session->setPlayhead (16 * bar);
+            refresh();
+            press (juce::KeyPress ('r'));
+            const bool recordLit = main().topBar().recordButton().getToggleState() || session->isRecording();
+            const auto samples = (int) (2.2 * tempo.ticksToSeconds ((double) bar) * 48000.0);
+            for (int done = 0; done < samples; done += 512)
+                session->pumpAudioWithInput (512);
+            press (juce::KeyPress ('r'));
+            refresh();
+
+            juce::ValueTree made;
+            for (const auto& c : vocal.getChildWithName (ids::CLIPS))
+                if (startOf (c) == 16 * bar)
+                    made = c;
+            int takes = 0;
+            for (const auto& c : made)
+                takes += c.hasType (ids::TAKE) ? 1 : 0;
+            juce::String problem;
+            if (! recordLit) problem << "record did not start; ";
+            if (session->isRecording()) problem << "still recording; ";
+            if (takes != 2) problem << juce::String (takes) << " takes instead of 2; ";
+            if (session->lowerPane() != ui::LowerPane::Takes) problem << "the take folder did not open; ";
+
+            if (auto* folder = main().lowerPane().contentAs<ui::TakeFolder>(); folder != nullptr && takes == 2)
+            {
+                const auto lane = folder->laneBounds (0);
+                folder->swipe (0, lane.getX() + lane.getWidth() / 4, lane.getX() + lane.getWidth() / 2);
+                const auto parts = comp::segments (made);
+                if (parts.size() != 3) problem << juce::String ((int) parts.size()) << " comp parts instead of 3; ";
+                project().undo().undo();
+                if (! comp::segments (made).empty()) problem << "undo left the comp; ";
+            }
+            else if (takes == 2)
+                problem << "the take folder is not showing; ";
+            session->setLowerPane (ui::LowerPane::None);
+            if (! undoBackTo (before)) problem << "undo did not restore the song; ";
+            return problem;
+        });
+
+        add ("Autopunch (Ctrl+Alt+P) takes its range from the selected region", [this]
+        {
+            const auto before = root().createCopy();
+            const auto region = findRegion ("Verse vocal");
+            session->selectRegions ({ idOf (region) });
+            press (juce::KeyPress ('p', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier, 0));
+            const bool on = root().getProperty (ids::punchOn, false);
+            const bool range = doc::getTick (root(), ids::punchIn) == startOf (region)
+                            && doc::getTick (root(), ids::punchOut) == startOf (region) + doc::getTick (region, ids::length);
+            const bool restored = undoBackTo (before);
+            return expect (on && range && restored, juce::String ("on: ") + (on ? "yes" : "no") + ", range right: " + (range ? "yes" : "no"));
+        });
+
+        add ("workflows: the preview table, leave a row out, hear it, apply as one undo step", [this]
+        {
+            const auto before = root().createCopy();
+            session->commands().run ("workflows.nameBySection");
+            auto* sheet = dynamic_cast<ui::WorkflowSheet*> (main().sheet());
+            if (sheet == nullptr)
+                return juce::String ("the preview did not open");
+            const int rows = sheet->numRows();
+            sheet->setIncluded (0, false);
+            sheet->hear();
+            session->pumpAudio (4096);
+            const bool heard = sheet->isHearing();
+            const bool untouched = root().isEquivalentTo (before);
+            sheet->hear();
+            sheet->apply();
+            main().closeSheet();
+            int renamed = 0;
+            doc::forEach (root(), ids::CLIP, [&] (const juce::ValueTree& c)
+            {
+                const auto old = doc::findById (before, idOf (c));
+                if (old.isValid() && old.getProperty (ids::name) != c.getProperty (ids::name))
+                    ++renamed;
+            });
+            project().undo().undo();
+            session->flushPlan();
+            const bool oneStep = root().isEquivalentTo (before);
+            const bool restored = undoBackTo (before);
+            return expect (rows > 1 && heard && untouched && renamed == rows - 1 && oneStep && restored,
+                           juce::String (rows) + " rows, " + juce::String (renamed) + " renamed, heard " + (heard ? "yes" : "no")
+                               + ", one undo step " + (oneStep ? "yes" : "no"));
+        });
+
+        add ("snapshots: take one, change the tempo, restore it (the present is kept first)", [this]
+        {
+            const auto before = root().createCopy();
+            session->commands().run ("file.snapshot");
+            project().beginGesture ("Tempo");
+            root().setProperty (ids::bpm, 140.0, project().um());
+            main().showSheet (std::make_unique<ui::SnapshotsSheet> (*session));
+            auto* sheet = dynamic_cast<ui::SnapshotsSheet*> (main().sheet());
+            if (sheet == nullptr)
+                return juce::String ("the snapshots sheet did not open");
+            sheet->restore (0);
+            const double bpm = root().getProperty (ids::bpm);
+            const int kept = doc::container (root(), ids::SNAPSHOTS).getNumChildren();
+            main().closeSheet();
+            const bool restored = undoBackTo (before);
+            return expect (bpm == (double) before.getProperty (ids::bpm) && kept == 2 && restored,
+                           "tempo " + juce::String (bpm) + ", " + juce::String (kept) + " snapshots");
+        });
+
+        add ("comments sit on the ruler, show their text, and Ctrl+K finds them", [this]
+        {
+            const auto before = root().createCopy();
+            project().beginGesture ("Comment");
+            const auto comment = comments::add (project(), 4 * session->tempo().ticksPerBar(), "Double the guitar here");
+            refresh();
+            arrangement().scrollToShow (0);
+            const auto marker = arrangement().commentBounds (idOf (comment));
+            main().palette().open();
+            main().palette().setSearchText ("double guitar");
+            const bool found = ! main().palette().items().empty() && main().palette().items().front().text == "Double the guitar here";
+            main().palette().close();
+            const bool restored = undoBackTo (before);
+            return expect (! marker.isEmpty() && arrangement().rulerArea().intersects (marker) && found && restored,
+                           juce::String ("marker ") + (marker.isEmpty() ? "missing" : "shown") + ", palette " + (found ? "finds it" : "does not find it"));
+        });
+
+        add ("loudness of the demo: integrated LUFS, peaks and the streaming preview", [this]
+        {
+            main().showSheet (std::make_unique<ui::LoudnessSheet> (*session, true));
+            auto* sheet = dynamic_cast<ui::LoudnessSheet*> (main().sheet());
+            if (sheet == nullptr || ! sheet->isDone())
+                return juce::String ("the loudness sheet did not measure");
+            const auto r = sheet->result();
+            main().closeSheet();
+            return expect (r.integrated > -30.0 && r.integrated < -6.0 && r.truePeak >= r.samplePeak - 0.01 && r.maxShortTerm >= r.integrated,
+                           juce::String (r.integrated, 1) + " LUFS, true peak " + juce::String (r.truePeak, 1) + " dBTP");
+        });
+
+        add ("export deliverables: master, instrumental, a cappella, stems, snippet and report", [this]
+        {
+            main().showSheet (std::make_unique<ui::DeliverablesSheet> (*session));
+            auto* sheet = dynamic_cast<ui::DeliverablesSheet*> (main().sheet());
+            if (sheet == nullptr)
+                return juce::String ("the sheet did not open");
+            for (auto* name : { "Instrumental", "A cappella", "Stems", "Snippet" })
+                sheet->check (name).setToggleState (true, juce::dontSendNotification);
+            sheet->setFolder (home.getChildFile ("Deliverables"));
+            const auto out = sheet->exportNow();
+            main().closeSheet();
+            const int stems = (int) deliverables::stemsOf (root()).size();
+            return expect (out.ok && out.files.size() == 5 + stems,
+                           out.message + " (" + juce::String (out.files.size()) + " files, " + juce::String (stems) + " stems expected)");
+        });
+
+        add ("the cycle bounce is exactly the cycle; MIDI export has the instrument and drum notes", [this]
+        {
+            const auto wav = home.getChildFile ("cycle.wav");
+            const auto result = session->bounceTo (wav, true);
+            if (result.failed())
+                return result.getErrorMessage();
+            juce::WavAudioFormat format;
+            std::unique_ptr<juce::AudioFormatReader> reader (format.createReaderFor (new juce::FileInputStream (wav), true));
+            const auto tempo = session->tempo();
+            const auto expected = tempo.ticksToSamples (doc::getTick (root(), ids::loopEnd), 48000.0) - tempo.ticksToSamples (doc::getTick (root(), ids::loopStart), 48000.0);
+            const auto mid = home.getChildFile ("song.mid");
+            const auto midi = deliverables::exportMidi (root(), mid);
+            juce::MidiFile file;
+            juce::FileInputStream in (mid);
+            const bool read = midi.wasOk() && file.readFrom (in);
+            return expect (reader != nullptr && reader->lengthInSamples == expected && read && file.getNumTracks() >= 3,
+                           juce::String (reader != nullptr ? reader->lengthInSamples : 0) + " samples, expected " + juce::String (expected)
+                               + "; MIDI tracks " + juce::String (file.getNumTracks()));
+        });
+
+        add ("import: a WAV becomes a track named from the file, and its tempo is reported", [this]
+        {
+            const auto before = root().createCopy();
+            juce::AudioBuffer<float> clicks (1, 8 * 48000);
+            clicks.clear();
+            for (double t = 0.1; t < 8.0; t += 0.5)
+                for (int i = 0; i < 400; ++i)
+                    clicks.setSample (0, (int) (t * 48000.0) + i, (float) (std::sin (i * 0.7) * std::exp (-i / 80.0)));
+            const auto file = home.getChildFile ("Shaker_loop.wav");
+            writeWav24 (clicks, 48000.0, file);
+            session->importFiles ({ file });
+            const auto track = findTrack ("Shaker loop");
+            const auto status = session->status();
+            const bool restored = undoBackTo (before);
+            return expect (track.isValid() && doc::familyOf (track) == Family::Drums && status.contains ("about 120 BPM") && restored, status);
+        });
+
+        add ("auto-save writes a copy of the changed song, never the song's own file", [this]
+        {
+            const auto before = root().createCopy();
+            const auto ownFile = session->project().file();
+            const auto ownText = ownFile.loadFileAsString();
+            project().beginGesture ("Tempo");
+            root().setProperty (ids::bpm, 101.0, project().um());
+            session->flushPlan();
+            session->autoSaveNow();
+            const bool ownUntouched = ownFile.loadFileAsString() == ownText;
+            const auto entries = autosave::list();
+            const bool written = ! entries.empty() && entries.front().file.getFileNameWithoutExtension() == session->autoSaveKey()
+                              && entries.front().file.isAChildOf (home);
+            juce::String error;
+            auto copy = written ? autosave::recover (entries.front(), error) : nullptr;
+            const bool same = copy != nullptr && (double) copy->state().getProperty (ids::bpm) == 101.0;
+            const bool restored = undoBackTo (before);
+            return expect (written && same && ownUntouched && restored,
+                           juce::String ("written: ") + (written ? "yes" : "no") + ", copy right: " + (same ? "yes" : "no"));
+        });
+
         add ("after all those edits and undos the song is exactly the demo again", [this]
         {
             return expect (root().isEquivalentTo (original), "something was left changed");

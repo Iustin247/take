@@ -10,6 +10,7 @@ class TrackHeader;
 // The arrangement (spec section 6): track headers, sections over the bar ruler, the cycle band,
 // regions with real waveforms and notes, zoom, scroll and snap.
 class ArrangementView : public juce::Component,
+                        public juce::TooltipClient,
                         private Session::Listener,
                         private juce::ScrollBar::Listener
 {
@@ -59,6 +60,14 @@ public:
     // Region context menu (right-click, the more button, Shift+F10). The main component provides it.
     juce::PopupMenu regionMenu();
     std::function<juce::PopupMenu()> regionMenuProvider;
+
+    // Comments sit on the bar ruler; clicking one asks the main component to edit it.
+    std::function<void (const juce::String& commentId)> onCommentClicked;
+    juce::Rectangle<int> commentBounds (const juce::String& commentId) const;
+    // The "3 takes" badge on a region with more than one take; clicking it opens the take folder.
+    juce::Rectangle<int> takeBadgeBounds (const juce::String& regionId) const;
+
+    juce::String getTooltip() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;

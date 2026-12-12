@@ -280,7 +280,8 @@ def build():
         "title": "Low Water", "bpm": 96.0, "tsNum": 4, "tsDen": 4, "keyTonic": 2, "keyMinor": True,
         "lengthBars": 16, "loopOn": False, "loopStart": 8 * BAR, "loopEnd": 12 * BAR, "playhead": 0,
         "countIn": 0, "punchOn": False, "punchIn": 8 * BAR, "punchOut": 12 * BAR,
-        "reverbReturnDb": -6.0, "echoReturnDb": -9.0, "scaleRoot": 2, "scaleType": "minor"}, [
+        "reverbReturnDb": -6.0, "echoReturnDb": -9.0, "mainGainDb": -5.0,   # headroom: the master stays below -1 dBTP
+        "scaleRoot": 2, "scaleType": "minor"}, [
         node("SECTIONS", None, sections),
         node("TRACKS", None, [rhythm, drums, drum_machine, bass, piano, guitar, vocal]),
         node("ASSETS", None, [a_drums, a_guitar, a_verse] + a_ch),

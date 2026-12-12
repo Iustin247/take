@@ -4,6 +4,7 @@
 #include "TestUtil.h"
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
+#include "engine/Loudness.h"
 #include "engine/OfflineRenderer.h"
 
 using namespace take;
@@ -146,4 +147,19 @@ TEST_CASE ("Demo recordings are the same every time", "[demo]")
         const auto b = demo::renderRecipe (recipe, tempo, 48000.0);
         CHECK (test::identical (a, b));
     }
+}
+
+TEST_CASE ("The demo leaves headroom: its master stays below -1 dBTP", "[demo]")
+{
+    // Found with the loudness sheet in stage 5: the demo peaked at +3.6 dBTP, so its bounce clipped.
+    test::TempDir temp;
+    auto demo = demo::createDemo (temp.dir);
+    REQUIRE (demo.project != nullptr);
+    AssetPool pool;
+    pool.loadProjectAssets (demo.project->state(), demo.project->audioFolder());
+    const auto rendered = renderProject (demo.project->state(), pool, {});
+    const auto measured = loudness::measure (rendered.audio, rendered.sampleRate);
+    INFO ("true peak " << measured.truePeak << " dBTP, " << measured.integrated << " LUFS");
+    CHECK (measured.truePeak <= -1.0);
+    CHECK (measured.integrated > -20.0);   // and is still a full-level mix
 }

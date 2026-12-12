@@ -1,5 +1,7 @@
 #include "app/AppParts.h"
 #include "core/Paths.h"
+#include "core/Comp.h"
+#include "core/History.h"
 
 namespace take::app
 {
@@ -61,6 +63,7 @@ int runScreenshot (const juce::StringArray& args)
         const auto lowerArg = argAfter (args, "--lower");
         if (lowerArg == "editor") session.setLowerPane (ui::LowerPane::Editor);
         else if (lowerArg == "mixer") session.setLowerPane (ui::LowerPane::Mixer);
+        else if (lowerArg == "takes") session.setLowerPane (ui::LowerPane::Takes);
         else if (lowerArg == "none") session.setLowerPane (ui::LowerPane::None);
         if (const auto regionName = argAfter (args, "--region"); regionName.isNotEmpty())
         {
@@ -70,7 +73,48 @@ int runScreenshot (const juce::StringArray& args)
                     session.selectRegions ({ c.getProperty (ids::id).toString() });
             });
         }
+        // Stage 5 extras: a comp on the selected region, a comment, the punch range.
+        if (args.contains ("--comp") && ! session.selectedRegions().isEmpty())
+        {
+            auto clip = doc::findById (session.root(), session.selectedRegions()[0]);
+            juce::ValueTree first;
+            for (const auto& c : clip)
+                if (c.hasType (ids::TAKE) && ! first.isValid())
+                    first = c;
+            const Tick a = doc::getTick (clip, ids::offset), len = doc::getTick (clip, ids::length);
+            session.project().beginGesture();
+            comp::useTake (session.project(), clip, first.getProperty (ids::id).toString(), a + len / 4, a + len / 2);
+        }
+        if (const auto commentText = argAfter (args, "--comment"); commentText.isNotEmpty())
+            comments::add (session.project(), 4 * session.tempo().ticksPerBar(), commentText);
+        if (args.contains ("--punch"))
+        {
+            const Tick bar = session.tempo().ticksPerBar();
+            session.root().setProperty (ids::punchOn, true, nullptr);
+            session.root().setProperty (ids::punchIn, (juce::int64) (9 * bar), nullptr);
+            session.root().setProperty (ids::punchOut, (juce::int64) (11 * bar), nullptr);
+        }
+        session.flushPlan();
         main.resized();
+
+        // Sheets: --sheet workflow:<id> | snapshots | loudness | deliverables | recover
+        if (const auto sheet = argAfter (args, "--sheet"); sheet.isNotEmpty())
+        {
+            if (sheet.startsWith ("workflow:"))
+                main.showSheet (std::make_unique<ui::WorkflowSheet> (session, sheet.fromFirstOccurrenceOf (":", false, false)));
+            else if (sheet == "snapshots")
+            {
+                snapshots::take (session.project(), "First mix");
+                snapshots::take (session.project(), "Before the new chorus");
+                main.showSheet (std::make_unique<ui::SnapshotsSheet> (session));
+            }
+            else if (sheet == "loudness")
+                main.showSheet (std::make_unique<ui::LoudnessSheet> (session, true));
+            else if (sheet == "deliverables")
+                main.showSheet (std::make_unique<ui::DeliverablesSheet> (session));
+            else if (sheet == "recover")
+                main.showSheet (std::make_unique<ui::RecoverSheet> (session, [] (const autosave::Entry&) {}));
+        }
 
         if (show == "palette")
         {

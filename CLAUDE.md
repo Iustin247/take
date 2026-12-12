@@ -13,8 +13,8 @@ starting the next.
 | 2 | Engine, synth, offline renderer, peaks, demo song | done |
 | 3 | Theme, widgets, top bar, panes, arrangement, commands, screenshot mode, self-test | done |
 | 4 | Audio editor, piano roll, step sequencer, Inspector, Mixer, region menu | done |
-| 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | next |
-| 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | |
+| 5 | Recording, takes, comping, workflows, snapshots, comments, auto-save, loudness, deliverables | done |
+| 6 | Sound designer, Smart Controls, automation, plugins, sampler, live grid, library, workspaces | next |
 | 7 | MIDI keyboards, MIDI learn | |
 | 8 | Built-in rules, popups, worker, local model, Gemini | |
 | 9 | Polish, docs, package | |
@@ -30,7 +30,8 @@ tools\build.cmd clean test    # from scratch
 C:\tk\b\take_tests.exe "[io]" # one tag
 Start-Process C:\tk\b\Take.exe -ArgumentList "--selftest selftest.log" -Wait -PassThru   # exit code 0 = all PASS
 C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show window|arrangement|inspector|lower|palette|empty
-                 [--inspector] [--lower editor|mixer|none] [--region "Verse piano"] [--query text] [--text 1.3]
+                 [--inspector] [--lower editor|mixer|takes|none] [--region "Verse piano"] [--query text] [--text 1.3]
+                 [--comp] [--comment text] [--punch] [--sheet workflow:<id>|snapshots|loudness|deliverables|recover]
 ```
 
 - Take.exe is a GUI app: run the self-test with `Start-Process -Wait` (or `start /wait`) to get its exit code. It prints
@@ -69,6 +70,15 @@ C:\tk\b\Take.exe --screenshot out.png --size 1280x800 --theme ivory --show windo
 - `src/ui/panes`: `Inspector`, `Mixer`, `LowerPane` (`LowerPaneView`: Editor or Mixer); `src/ui/editors/Editors.h`:
   `AudioEditor`, `PianoRoll`, `StepSequencer`. The region menu is `MainComponent::regionMenu()`.
 - Mixer-only property changes (gain, pan, sends, EQ...) only sync the engine's atomics; other edits rebuild the plan.
+- `src/core`: `Comp` (CLIP > COMP > SEG in content ticks; joins crossfade 8 ms), `History` (snapshots, comments),
+  `AutoSave` (`~/.take/autosave`, never the user's file).
+- `src/engine`: `Recorder` (audio thread -> lock-free FIFO -> writer thread; markers note where the song position jumps),
+  `Recording` (passes -> regions and takes: cycle, punch, latency), `Loudness` (BS.1770-4, 4x true peak), `Deliverables`
+  (master, instrumental, a cappella, stems, snippet, report, cycle bounce, MIDI export), `Import`, `Workflows` (propose,
+  preview copy, apply as one undo step). `Engine::processWithInputs` is the device callback without the rate check.
+- `src/ui`: `editors/TakeFolder` (lower pane "Takes"), `panes/Sheets` (cards over the window: workflow table, snapshots,
+  loudness, deliverables, recover; long renders run in a `BackgroundJob` on copies of the song and its audio).
+- The device opens without inputs; arming or monitoring a track opens them (`Session::ensureInputs`).
 - `src/app`: `Main` (JUCEApplication), `MainWindow`, `Screenshot` (`--screenshot`), `SelfTest` (`--selftest`).
 - `tests/`: Catch2. `tests/main.cpp` points the user folder (`~/.take`) at a temp folder.
 

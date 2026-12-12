@@ -1,4 +1,5 @@
 #include "ui/panes/LowerPane.h"
+#include "ui/editors/TakeFolder.h"
 
 namespace take::ui
 {
@@ -7,11 +8,11 @@ LowerPaneView::LowerPaneView (Session& s)
 {
     setTitle ("Lower pane");
     session.addListener (this);
-    title.setTooltip ("Switch this pane: Editor (E) or Mixer (X)");
+    title.setTooltip ("Switch this pane: Editor (E), Takes (T) or Mixer (X)");
     title.buildMenu = [this]
     {
         juce::PopupMenu m;
-        for (auto pane : { LowerPane::Editor, LowerPane::Mixer })
+        for (auto pane : { LowerPane::Editor, LowerPane::Takes, LowerPane::Mixer })
             m.addItem (Session::lowerPaneName (pane), true, session.lowerPane() == pane, [this, pane] { session.setLowerPane (pane); });
         return m;
     };
@@ -35,6 +36,16 @@ void LowerPaneView::refresh()
 
     if (pane == LowerPane::Mixer)
         key = "mixer";
+    else if (pane == LowerPane::Takes)
+    {
+        const auto& sel = session.selectedRegions();
+        const auto region = sel.isEmpty() ? juce::ValueTree() : doc::findById (session.root(), sel[0]);
+        if (! region.hasType (ids::CLIP) || doc::kindOf (doc::trackOf (region)) == TrackKind::Group
+            || region.getProperty (ids::pattern).toString().isNotEmpty())
+            message = "Select an audio or instrument region to see its takes.";
+        else
+            key = "takes:" + sel[0];
+    }
     else if (pane == LowerPane::Editor)
     {
         const auto& sel = session.selectedRegions();
@@ -79,6 +90,8 @@ void LowerPaneView::refresh()
         body = std::make_unique<PianoRoll> (session, regionId);
     else if (key.startsWith ("steps:"))
         body = std::make_unique<StepSequencer> (session, regionId);
+    else if (key.startsWith ("takes:"))
+        body = std::make_unique<TakeFolder> (session, regionId);
 
     if (body != nullptr)
         addAndMakeVisible (*body);

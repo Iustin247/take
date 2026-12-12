@@ -2,12 +2,16 @@
 #include "core/Paths.h"
 #include "core/ProjectIO.h"
 #include "engine/DemoSong.h"
+#include "engine/Dsp.h"
+#include "engine/Import.h"
 #include "engine/OfflineRenderer.h"
+#include "engine/Recording.h"
+#include "engine/RegionProcessing.h"
 
 namespace take::ui
 {
 Session::Session (Options o)
-    : options (o), proj (std::make_unique<Project>())
+    : options (o), proj (std::make_unique<Project>()), autosaveKey (juce::Uuid().toDashedString().removeCharacters ("-"))
 {
     if (options.usePrefs)
         loadPrefs();
@@ -36,6 +40,10 @@ Session::~Session()
 {
     stopTimer();
     cancelPendingUpdate();
+    if (recording)
+        audioEngine.recorder.stop();
+    if (! dirty)
+        autosave::remove (autosaveKey);   // nothing to recover
     if (deviceOpen)
     {
         devices.removeChangeListener (this);
@@ -50,7 +58,14 @@ Session::~Session()
 void Session::adopt (std::unique_ptr<Project> newProject)
 {
     audioEngine.stop();
+    if (recording)
+        audioEngine.recorder.stop();
+    recording = hearing = false;
     transportPlaying = false;
+    if (! dirty)
+        autosave::remove (autosaveKey);
+    autosaveKey = juce::Uuid().toDashedString().removeCharacters ("-");
+    changedSinceAutosave = false;
     proj->state().removeListener (this);
     proj = std::move (newProject);
     proj->state().addListener (this);
@@ -62,6 +77,7 @@ void Session::adopt (std::unique_ptr<Project> newProject)
     stoppedAt = doc::getTick (proj->state(), ids::playhead);
     dirty = false;
     rebuildPlan();
+    syncMonitors();
     audioEngine.setPosition (audioEngine.sampleRate() > 0 ? tempo().ticksToSamples (stoppedAt, audioEngine.sampleRate()) : 0);
 
     listeners.call ([] (Listener& l) { l.documentReplaced(); });
@@ -105,6 +121,8 @@ juce::Result Session::saveAs (const juce::File& file)
     if (result.wasOk())
     {
         dirty = false;
+        changedSinceAutosave = false;
+        autosave::remove (autosaveKey);
         setStatus ("Saved " + file.getFileName() + ".");
         listeners.call ([] (Listener& l) { l.documentChanged(); });
     }
@@ -152,6 +170,7 @@ juce::Result Session::bounceTo (const juce::File& file, bool cycleOnly)
     {
         request.start = doc::getTick (root(), ids::loopStart);
         request.end = doc::getTick (root(), ids::loopEnd);
+        request.maxTailSeconds = 0.0;   // exactly the cycle, so it loops cleanly
         if (request.end <= request.start)
             return juce::Result::fail ("The cycle is empty.");
     }
@@ -188,17 +207,22 @@ void Session::valueTreePropertyChanged (juce::ValueTree& node, const juce::Ident
 void Session::edited()
 {
     dirty = true;
+    changedSinceAutosave = true;
     triggerAsyncUpdate();
 }
 
 void Session::handleAsyncUpdate()
 {
-    // Structural changes (adding a track, for instance) also need a plan.
+    // Structural changes (adding a track, for instance) also need a plan. While a changed copy is being
+    // heard, the song's plan waits.
+    if (hearing)
+        return;
     if (planStale)
         rebuildPlan();
     else
         audioEngine.syncSettings (proj->state());
     planStale = false;
+    syncMonitors();
     listeners.call ([] (Listener& l) { l.documentChanged(); });
 }
 
@@ -301,6 +325,7 @@ juce::String Session::lowerPaneName (LowerPane pane)
     {
         case LowerPane::Editor: return "Editor";
         case LowerPane::Mixer: return "Mixer";
+        case LowerPane::Takes: return "Takes";
         case LowerPane::None: break;
     }
     return {};
@@ -329,6 +354,8 @@ void Session::setChordTool (ChordKind kind)
 
 void Session::play()
 {
+    if (hearing)
+        stopHearing();
     flushPlan();
     audioEngine.setPosition (tempo().ticksToSamples (stoppedAt, audioEngine.sampleRate()));
     audioEngine.play (0);
@@ -338,10 +365,17 @@ void Session::play()
 
 void Session::stop()
 {
+    if (hearing)
+    {
+        stopHearing();
+        return;
+    }
     if (isPlaying())
         stoppedAt = playhead();
     audioEngine.stop();
     transportPlaying = false;
+    if (recording)
+        finishRecording();
     listeners.call ([] (Listener& l) { l.transportMoved(); });
 }
 
@@ -403,6 +437,206 @@ void Session::pumpAudio (int numSamples)
     timerCallback();
 }
 
+void Session::pumpAudioWithInput (int numSamples)
+{
+    flushPlan();
+    juce::AudioBuffer<float> in (2, juce::jmax (1, numSamples)), out (2, juce::jmax (1, numSamples));
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto v = 0.3f * (float) std::sin (juce::MathConstants<double>::twoPi * 220.0 * (double) (inputClock + i) / audioEngine.sampleRate());
+        in.setSample (0, i, v);
+        in.setSample (1, i, v);
+    }
+    inputClock += numSamples;
+    audioEngine.processWithInputs (in.getArrayOfReadPointers(), 2, out.getArrayOfWritePointers(), 2, numSamples);
+    timerCallback();
+}
+
+// ---- recording ---------------------------------------------------------------------------------------
+
+int Session::numInputChannels() const
+{
+    if (auto* device = devices.getCurrentAudioDevice())
+        return device->getActiveInputChannels().countNumberOfSetBits();
+    return 2;   // no device: the self-test feeds two inputs
+}
+
+bool Session::ensureInputs()
+{
+    if (! deviceOpen)
+        return true;
+    if (numInputChannels() > 0)
+        return true;
+    auto setup = devices.getAudioDeviceSetup();
+    setup.useDefaultInputChannels = false;
+    setup.inputChannels.clear();
+    setup.inputChannels.setRange (0, 2, true);
+    const auto error = devices.setAudioDeviceSetup (setup, true);
+    reprepareForDevice();
+    if (error.isNotEmpty() || numInputChannels() == 0)
+    {
+        setStatus ("This audio device has no inputs to record from" + (error.isNotEmpty() ? ": " + error : juce::String (".")));
+        return false;
+    }
+    return true;
+}
+
+void Session::setArm (const juce::String& trackId, bool on)
+{
+    auto track = doc::findById (root(), trackId);
+    if (! track.hasType (ids::TRACK))
+        return;
+    proj->beginGesture (on ? "Arm" : "Disarm");
+    track.setProperty (ids::arm, on, proj->um());
+    if (on)
+        ensureInputs();
+}
+
+void Session::setMonitor (const juce::String& trackId, bool on)
+{
+    auto track = doc::findById (root(), trackId);
+    if (! track.hasType (ids::TRACK))
+        return;
+    proj->beginGesture ("Monitor");
+    track.setProperty (ids::monitor, on, proj->um());
+    if (on)
+        ensureInputs();
+}
+
+void Session::syncMonitors()
+{
+    audioEngine.clearMonitors();
+    int slot = 0;
+    for (const auto& track : doc::container (root(), ids::TRACKS))
+    {
+        if (slot >= Engine::maxMonitors || doc::kindOf (track) != TrackKind::Audio || ! (bool) track.getProperty (ids::arm, false)
+            || ! (bool) track.getProperty (ids::monitor, false) || (bool) track.getProperty (ids::mute, false))
+            continue;
+        int first = 0, num = 1;
+        recording::parseInput (track.getProperty (ids::input).toString(), first, num);
+        audioEngine.setMonitor (slot++, first, num, dsp::dbToGain ((float) (double) track.getProperty (ids::gainDb, 0.0)),
+                                (float) (double) track.getProperty (ids::pan, 0.0));
+    }
+}
+
+void Session::toggleRecord()
+{
+    if (recording)
+    {
+        stop();
+        return;
+    }
+    if (hearing)
+        stopHearing();
+
+    const auto targets = recording::targetsFor (root(), processing::audioFolder (*proj));
+    if (targets.empty())
+    {
+        setStatus ("Arm an audio track first: R on its header.");
+        return;
+    }
+    if (! ensureInputs())
+        return;
+
+    flushPlan();
+    if (const auto error = audioEngine.recorder.start (targets, audioEngine.sampleRate()); error.isNotEmpty())
+    {
+        setStatus (error);
+        return;
+    }
+    recording = true;
+    if (isPlaying())
+        recordFrom = playhead();
+    else
+    {
+        recordFrom = stoppedAt;
+        audioEngine.setPosition (tempo().ticksToSamples (stoppedAt, audioEngine.sampleRate()));
+        audioEngine.play ((int) root().getProperty (ids::countIn, 0));
+        transportPlaying = true;
+    }
+    juce::StringArray names;
+    for (const auto& t : targets)
+        names.add (doc::findById (root(), t.trackId).getProperty (ids::name).toString());
+    setStatus ("Recording on " + names.joinIntoString (", ") + ". Press R or Space to stop.");
+    listeners.call ([] (Listener& l) { l.transportMoved(); });
+}
+
+void Session::finishRecording()
+{
+    recording = false;
+    const auto captured = audioEngine.recorder.stop();
+    double latency = 0.0;
+    if (auto* device = devices.getCurrentAudioDevice(); device != nullptr && deviceOpen)
+        latency = (device->getInputLatencyInSamples() + device->getOutputLatencyInSamples()) / juce::jmax (1.0, device->getCurrentSampleRate());
+
+    proj->beginGesture ("Record");
+    const auto made = recording::addTakes (*proj, pool, captured, recording::settingsOf (root(), latency));
+    if (! made.regions.isEmpty())
+    {
+        selectRegions (made.regions);
+        if (made.takes.size() > made.regions.size())
+            setLowerPane (LowerPane::Takes);
+    }
+    setStatus (made.message);
+}
+
+// ---- other song-wide actions ---------------------------------------------------------------------------
+
+void Session::importFiles (const juce::Array<juce::File>& files)
+{
+    if (files.isEmpty())
+        return;
+    const auto bar = tempo().ticksPerBar();
+    proj->beginGesture ("Import");
+    const auto result = importing::importFiles (*proj, pool, files, gridLineAtOrBefore (stoppedAt, bar));
+    if (! result.regions.isEmpty())
+        selectRegions (result.regions);
+    setStatus (result.message);
+}
+
+juce::Result Session::recover (const autosave::Entry& entry)
+{
+    juce::String error;
+    auto project = autosave::recover (entry, error);
+    if (project == nullptr)
+        return juce::Result::fail ("Could not recover " + entry.title + ": " + error);
+    adopt (std::move (project));
+    dirty = true;   // it is not saved anywhere yet
+    setStatus ("Recovered \"" + entry.title + "\" from " + entry.time.toString (true, true, false) + ". Save it to keep it.");
+    return juce::Result::ok();
+}
+
+void Session::autoSaveNow()
+{
+    if (! changedSinceAutosave)
+        return;
+    if (autosave::write (*proj, autosaveKey).wasOk())
+        changedSinceAutosave = false;
+}
+
+void Session::hearCopy (const juce::ValueTree& copy, Tick from)
+{
+    stop();
+    hearing = true;
+    audioEngine.update (copy, pool);
+    audioEngine.setPosition (tempo().ticksToSamples (from, audioEngine.sampleRate()));
+    audioEngine.play (0);
+    transportPlaying = true;
+    listeners.call ([] (Listener& l) { l.transportMoved(); });
+}
+
+void Session::stopHearing()
+{
+    if (! hearing)
+        return;
+    audioEngine.stop();
+    transportPlaying = false;
+    hearing = false;
+    rebuildPlan();
+    planStale = false;
+    listeners.call ([] (Listener& l) { l.transportMoved(); });
+}
+
 juce::String Session::deviceName() const
 {
     if (auto* device = devices.getCurrentAudioDevice())
@@ -444,6 +678,12 @@ void Session::changeListenerCallback (juce::ChangeBroadcaster*)
 void Session::timerCallback()
 {
     audioEngine.collectGarbage();
+
+    if (++autosaveTicks >= autosave::intervalSeconds * 30)
+    {
+        autosaveTicks = 0;
+        autoSaveNow();
+    }
 
     const auto pos = audioEngine.position();
     if (pos != lastPublishedPosition)

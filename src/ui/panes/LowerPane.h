@@ -6,7 +6,7 @@
 namespace take::ui
 {
 // The lower pane (spec section 11). Its title is a dropdown that switches it: Editor or Mixer (Smart
-// Controls, Live grid and Sound designer join it in stage 6). The Editor shows the audio editor, the
+// Controls, Live grid and Sound designer join it in stage 6), and Takes shows the take folder. The Editor shows the audio editor, the
 // piano roll or the step sequencer for the selected region.
 class LowerPaneView : public juce::Component, private Session::Listener
 {

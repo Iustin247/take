@@ -21,6 +21,7 @@
    "punchOut": 46080,
    "reverbReturnDb": -6.0,
    "echoReturnDb": -9.0,
+   "mainGainDb": -5.0,
    "scaleRoot": 2,
    "scaleType": "minor"
   },

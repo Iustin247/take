@@ -1,5 +1,6 @@
 #include "engine/PlanBuilder.h"
 #include "assets/AssetPool.h"
+#include "core/Comp.h"
 #include "core/Hash.h"
 #include "core/Pattern.h"
 #include "engine/Dsp.h"
@@ -49,13 +50,22 @@ namespace
         const double velScale = juce::jlimit (0.0, 2.0, (double) clip.getProperty (ids::velScale, 1.0));
         const auto clipId = clip.getProperty (ids::id).toString();
 
-        const auto take = doc::activeTake (clip);
+        // A comp plays each part's notes from its own take.
+        auto parts = comp::segments (clip);
+        if (parts.empty())
+            parts.push_back ({ doc::activeTake (clip).getProperty (ids::id).toString(), offset, offset + length });
+
+        for (const auto& part : parts)
+        for (const auto& take : clip)
+        {
+        if (! take.hasType (ids::TAKE) || take.getProperty (ids::id).toString() != part.take)
+            continue;
         for (const auto& note : take)
         {
             if (! note.hasType (ids::NOTE))
                 continue;
             const Tick t = doc::getTick (note, ids::t);
-            if (t < offset || t >= offset + length)
+            if (t < offset || t >= offset + length || t < part.start || t >= part.end)
                 continue;
 
             const Tick onset = start + (t - offset);
@@ -78,6 +88,7 @@ namespace
             e.velocity = (float) juce::jlimit (1.0, 127.0, (double) (int) note.getProperty (ids::v, 100) * velScale) / 127.0f;
             e.row = row;
             tp.notes.push_back (e);
+        }
         }
     }
 
@@ -128,37 +139,61 @@ namespace
         }
     }
 
+    // One audio region, or each part of its comp (spec section 6: joins crossfade over 8 ms).
     void addAudioRegion (const juce::ValueTree& clip, const AssetPool& assets, const TempoMap& tempo, double sr,
                          TrackPlan& tp, RenderPlan& plan)
     {
-        const auto take = doc::activeTake (clip);
-        const auto asset = assets.get (take.getProperty (ids::asset).toString());
-        if (asset == nullptr || asset->numSamples() == 0)
-            return;
-
         const Tick start = doc::getTick (clip, ids::start);
         const Tick length = doc::getTick (clip, ids::length);
         const Tick offset = doc::getTick (clip, ids::offset);
-
-        AudioRegionPlan r;
-        r.start = tempo.ticksToSamples (start, sr);
-        r.end = tempo.ticksToSamples (start + length, sr);
-        if (r.end <= r.start)
+        const std::int64_t regionStart = tempo.ticksToSamples (start, sr);
+        const std::int64_t regionEnd = tempo.ticksToSamples (start + length, sr);
+        if (regionEnd <= regionStart)
             return;
-        r.asset = asset.get();
-        const double offsetSeconds = (double) take.getProperty (ids::assetOffset, 0.0) + tempo.ticksToSeconds ((double) offset);
-        r.sourceStart = offsetSeconds * asset->sampleRate;
-        r.ratio = asset->sampleRate / sr;
-        r.gain = dsp::dbToGain ((float) (double) clip.getProperty (ids::gainDb, 0.0));
-        r.fadeIn = juce::jmax (0.0, (double) clip.getProperty (ids::fadeIn, 0.0));
-        r.fadeOut = juce::jmax (0.0, (double) clip.getProperty (ids::fadeOut, 0.0));
-        r.fadeInCurve = fadeCurveFromString (clip.getProperty (ids::fadeInCurve).toString());
-        r.fadeOutCurve = fadeCurveFromString (clip.getProperty (ids::fadeOutCurve).toString());
-        r.lengthSeconds = (double) (r.end - r.start) / sr;
-        tp.audio.push_back (r);
-        plan.assets.push_back (asset);
-    }
 
+        auto parts = comp::segments (clip);
+        if (parts.empty())
+            parts.push_back ({ doc::activeTake (clip).getProperty (ids::id).toString(), offset, offset + length });
+
+        const auto half = (std::int64_t) std::llround (comp::joinSeconds * 0.5 * sr);
+        const float gain = dsp::dbToGain ((float) (double) clip.getProperty (ids::gainDb, 0.0));
+        const double fadeIn = juce::jmax (0.0, (double) clip.getProperty (ids::fadeIn, 0.0));
+        const double fadeOut = juce::jmax (0.0, (double) clip.getProperty (ids::fadeOut, 0.0));
+        const auto inCurve = fadeCurveFromString (clip.getProperty (ids::fadeInCurve).toString());
+        const auto outCurve = fadeCurveFromString (clip.getProperty (ids::fadeOutCurve).toString());
+
+        for (const auto& part : parts)
+        {
+            const Tick a = std::max (part.start, offset), b = std::min (part.end, offset + length);
+            if (b <= a)
+                continue;
+            juce::ValueTree take;
+            for (const auto& child : clip)
+                if (child.hasType (ids::TAKE) && child.getProperty (ids::id).toString() == part.take)
+                    take = child;
+            const auto asset = assets.get (take.getProperty (ids::asset).toString());
+            if (asset == nullptr || asset->numSamples() == 0)
+                continue;
+
+            const bool first = a <= offset, last = b >= offset + length;
+            AudioRegionPlan r;
+            r.start = first ? regionStart : tempo.ticksToSamples (start + (a - offset), sr) - half;
+            r.end = last ? regionEnd : tempo.ticksToSamples (start + (b - offset), sr) + half;
+            r.asset = asset.get();
+            // Song sample r.start plays content position (r.start - content zero).
+            const double contentSeconds = (double) (r.start - regionStart) / sr + tempo.ticksToSeconds ((double) offset);
+            r.sourceStart = ((double) take.getProperty (ids::assetOffset, 0.0) + contentSeconds) * asset->sampleRate;
+            r.ratio = asset->sampleRate / sr;
+            r.gain = gain;
+            r.fadeIn = first ? fadeIn : comp::joinSeconds;
+            r.fadeInCurve = first ? inCurve : FadeCurve::Sine;
+            r.fadeOut = last ? fadeOut : comp::joinSeconds;
+            r.fadeOutCurve = last ? outCurve : FadeCurve::Sine;
+            r.lengthSeconds = (double) (r.end - r.start) / sr;
+            tp.audio.push_back (r);
+            plan.assets.push_back (asset);
+        }
+    }
     // Overlapping audio regions crossfade: equal power over the overlap.
     void crossfadeOverlaps (std::vector<AudioRegionPlan>& regions, double sr)
     {

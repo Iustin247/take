@@ -3,7 +3,11 @@
 #include "core/NoteEdits.h"
 #include "core/PatternEdits.h"
 #include "core/RegionEdits.h"
+#include "core/History.h"
+#include "engine/Deliverables.h"
+#include "engine/Import.h"
 #include "engine/RegionProcessing.h"
+#include "engine/Workflows.h"
 #include "engine/OfflineRenderer.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -71,6 +75,7 @@ MainComponent::MainComponent (Session& s)
     registerCommands();
     registerRegionCommands();
     arrange.regionMenuProvider = [this] { return regionMenu(); };
+    arrange.onCommentClicked = [this] (const juce::String& id) { editComment (id); };
 
     addAndMakeVisible (top);
     addChildComponent (inspector);
@@ -152,11 +157,33 @@ void MainComponent::resized()
 
     const int paletteWidth = juce::jmin (600, getWidth() - 80);
     commandPalette.setBounds ((getWidth() - paletteWidth) / 2, Theme::topBarHeight + 30, paletteWidth, commandPalette.idealHeight());
+    if (openSheet != nullptr)
+        openSheet->setBounds (getLocalBounds());
+}
+
+void MainComponent::showSheet (std::unique_ptr<Sheet> sheet)
+{
+    closeSheet();
+    commandPalette.close();
+    openSheet = std::move (sheet);
+    openSheet->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->closeSheet(); }); };
+    addAndMakeVisible (*openSheet);
+    openSheet->setBounds (getLocalBounds());
+    openSheet->grabKeyboardFocus();
+}
+
+void MainComponent::closeSheet()
+{
+    if (openSheet == nullptr)
+        return;
+    removeChildComponent (openSheet.get());
+    openSheet.reset();
+    grabKeyboardFocus();
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
-    if (commandPalette.isOpen())
+    if (commandPalette.isOpen() || openSheet != nullptr)
         return false;
     return session.commands().keyPressed (key);
 }
@@ -171,6 +198,7 @@ void MainComponent::appearanceChanged()
 void MainComponent::documentReplaced()
 {
     commandPalette.close();
+    closeSheet();
 }
 
 // ---- dialogs --------------------------------------------------------------------------------------------
@@ -266,11 +294,114 @@ void MainComponent::chooseBounce (bool cycleOnly)
         RenderRequest request;
         if (cycleOnly)
         {
+            // Exactly the cycle, without the tail, so it loops cleanly.
             request.start = doc::getTick (session.root(), ids::loopStart);
             request.end = doc::getTick (session.root(), ids::loopEnd);
+            request.maxTailSeconds = 0.0;
         }
         (new BounceJob (session, session.root().createCopy(), session.assets(), request, file))->launchThread();
     });
+}
+
+void MainComponent::chooseImport()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Import audio or MIDI files", juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                   importing::wildcard());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::canSelectMultipleItems,
+                          [this] (const juce::FileChooser& fc) { session.importFiles (fc.getResults()); });
+}
+
+void MainComponent::chooseMidiExport()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Export the notes as a MIDI file",
+                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile (session.title() + ".mid"), "*.mid");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this] (const juce::FileChooser& fc)
+    {
+        auto file = fc.getResult();
+        if (file == juce::File())
+            return;
+        file = file.withFileExtension ("mid");
+        const auto result = deliverables::exportMidi (session.root(), file);
+        session.setStatus (result.wasOk() ? "Exported the notes to " + file.getFileName() + "." : result.getErrorMessage());
+    });
+}
+
+void MainComponent::togglePunch()
+{
+    auto& root = session.root();
+    session.project().beginGesture ("Autopunch");
+    const bool on = ! (bool) root.getProperty (ids::punchOn, false);
+    // The punch range: the selected regions, else the range already set, else the middle half of the cycle.
+    Tick a = std::numeric_limits<Tick>::max(), b = 0;
+    for (const auto& r : edits::findRegions (root, selection()))
+    {
+        a = std::min (a, doc::getTick (r, ids::start));
+        b = std::max (b, doc::getTick (r, ids::start) + doc::getTick (r, ids::length));
+    }
+    if (on && (b > a || doc::getTick (root, ids::punchOut) <= doc::getTick (root, ids::punchIn)))
+    {
+        if (b <= a)
+        {
+            const Tick ls = doc::getTick (root, ids::loopStart), le = doc::getTick (root, ids::loopEnd);
+            const Tick bar = session.tempo().ticksPerBar();
+            a = gridLineAtOrBefore (ls + (le - ls) / 4, bar);
+            b = std::max (a + bar, gridLineAtOrBefore (le - (le - ls) / 4, bar));
+        }
+        root.setProperty (ids::punchIn, (juce::int64) a, session.project().um());
+        root.setProperty (ids::punchOut, (juce::int64) b, session.project().um());
+    }
+    root.setProperty (ids::punchOn, on, session.project().um());
+    const auto tempo = session.tempo();
+    session.setStatus (on ? "Autopunch on: recording keeps " + tempo.formatBarBeat (doc::getTick (root, ids::punchIn)) + " to "
+                                + tempo.formatBarBeat (doc::getTick (root, ids::punchOut)) + "."
+                          : juce::String ("Autopunch off."));
+}
+
+void MainComponent::addComment()
+{
+    const Tick at = session.playhead();
+    auto* box = new juce::AlertWindow ("Add a comment at " + session.tempo().formatBarBeat (at), "It sits on the bar ruler. Click it later to edit it.",
+                                       juce::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("text", {}, "Comment");
+    box->addButton ("Add", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, at] (int choice)
+    {
+        const auto text = box->getTextEditorContents ("text").trim();
+        if (choice != 1 || text.isEmpty())
+            return;
+        session.project().beginGesture ("Comment");
+        comments::add (session.project(), at, text);
+        session.setStatus ("Added a comment at " + session.tempo().formatBarBeat (at) + ".");
+    }), true);
+}
+
+void MainComponent::editComment (const juce::String& commentId)
+{
+    const auto comment = doc::findById (session.root(), commentId);
+    if (! comment.hasType (ids::COMMENT))
+        return;
+    auto* box = new juce::AlertWindow ("Comment at " + session.tempo().formatBarBeat (doc::getTick (comment, ids::t)), {},
+                                       juce::MessageBoxIconType::NoIcon, this);
+    box->addTextEditor ("text", comment.getProperty (ids::text).toString(), "Comment");
+    box->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Delete", 2);
+    box->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box, commentId] (int choice)
+    {
+        if (choice == 1)
+        {
+            session.project().beginGesture ("Edit comment");
+            comments::edit (session.project(), commentId, box->getTextEditorContents ("text"));
+        }
+        else if (choice == 2)
+        {
+            session.project().beginGesture ("Delete comment");
+            comments::remove (session.project(), commentId);
+            session.setStatus ("Deleted the comment.");
+        }
+    }), true);
 }
 
 void MainComponent::showDevices()
@@ -280,7 +411,7 @@ void MainComponent::showDevices()
         devicesWindow->toFront (true);
         return;
     }
-    auto* selector = new juce::AudioDeviceSelectorComponent (session.deviceManager(), 0, 0, 2, 2, false, false, true, false);
+    auto* selector = new juce::AudioDeviceSelectorComponent (session.deviceManager(), 0, 2, 2, 2, false, false, true, false);
     selector->setSize (520, 380);
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (selector);
@@ -426,6 +557,31 @@ void MainComponent::registerCommands()
     add ("file.bounce.song", "Bounce to WAV...", "File", { key ('B', ctrl()) }, [this] { chooseBounce (false); }, {}, {}, true);
     add ("file.bounce.cycle", "Bounce the cycle to WAV...", "File", { key ('B', ctrlShift()) }, [this] { chooseBounce (true); },
          [&s] { return doc::getTick (s.root(), ids::loopEnd) > doc::getTick (s.root(), ids::loopStart); }, {}, true);
+    add ("file.import.import", "Import audio or MIDI...", "File", { key ('I', ctrl()) }, [this] { chooseImport(); }, {}, {}, true);
+    add ("file.export.deliverables", "Export deliverables...", "File", { key ('E', ctrlShift()) },
+         [this] { showSheet (std::make_unique<DeliverablesSheet> (session)); }, {}, {}, true);
+    add ("file.export.loudness", "Loudness...", "File", { key ('L', ctrlShift()) },
+         [this] { showSheet (std::make_unique<LoudnessSheet> (session, false)); }, {}, {}, true);
+    add ("file.export.midi", "Export MIDI...", "File", {}, [this] { chooseMidiExport(); }, {}, {}, true);
+    add ("file.history.snapshot", "Take a snapshot", "File", { key ('S', ctrlAlt()) }, [this]
+    {
+        session.project().beginGesture ("Take snapshot");
+        const auto made = snapshots::take (session.project(), {});
+        session.setStatus ("Saved \"" + made.getProperty (ids::name).toString() + "\" inside the song. File > Snapshots restores it.");
+    });
+    add ("file.history.snapshots", "Snapshots...", "File", {}, [this] { showSheet (std::make_unique<SnapshotsSheet> (session)); }, {}, {}, true);
+    add ("file.history.recover", "Recover an auto-saved song...", "File", {}, [this]
+    {
+        showSheet (std::make_unique<RecoverSheet> (session, [this] (const autosave::Entry& entry)
+        {
+            closeSheet();
+            confirmDiscard ([this, entry]
+            {
+                if (const auto r = session.recover (entry); r.failed())
+                    session.setStatus (r.getErrorMessage());
+            });
+        }));
+    }, {}, {}, true);
     add ("file.app.devices", "Audio devices...", "File", { key (',', ctrl()) }, [this] { showDevices(); },
          [&s] { return s.hasAudioDevice(); }, {}, true);
     add ("file.app.quit", "Quit", "File", { key ('Q', ctrl()) },
@@ -499,6 +655,7 @@ void MainComponent::registerCommands()
     add ("edit.tool.snap", "Snap to grid", "Edit", { key ('G', ctrl()) }, [&s] { s.setSnap (! s.snapOn()); }, {},
          [&s] { return s.snapOn(); });
     add ("edit.find.search", "Search...", "Edit", { key ('K', ctrl()) }, [this] { commandPalette.open(); });
+    add ("edit.comment.comment", "Add a comment at the playhead...", "Edit", { key ('C', ctrlAlt()) }, [this] { addComment(); }, {}, {}, true);
 
     // ---- Region
     auto regionAdd = [&] (const juce::String& id, const juce::String& name, juce::Array<juce::KeyPress> keys, const juce::String& undoName,
@@ -595,6 +752,18 @@ void MainComponent::registerCommands()
         session.project().beginGesture ("Solo");
         t.setProperty (ids::solo, ! (bool) t.getProperty (ids::solo, false), session.project().um());
     }, trackSelected, [this] { return (bool) doc::findById (session.root(), session.selectedTrack()).getProperty (ids::solo, false); });
+    auto audioTrackSelected = [this] { return doc::kindOf (doc::findById (session.root(), session.selectedTrack())) == TrackKind::Audio
+                                              && doc::findById (session.root(), session.selectedTrack()).isValid(); };
+    add ("track.state.arm", "Arm for recording", "Track", { key ('R', ctrlAlt()) }, [this]
+    {
+        const auto t = doc::findById (session.root(), session.selectedTrack());
+        session.setArm (session.selectedTrack(), ! (bool) t.getProperty (ids::arm, false));
+    }, audioTrackSelected, [this] { return (bool) doc::findById (session.root(), session.selectedTrack()).getProperty (ids::arm, false); });
+    add ("track.state.monitor", "Hear the input", "Track", { key ('I', ctrlAlt()) }, [this]
+    {
+        const auto t = doc::findById (session.root(), session.selectedTrack());
+        session.setMonitor (session.selectedTrack(), ! (bool) t.getProperty (ids::monitor, false));
+    }, audioTrackSelected, [this] { return (bool) doc::findById (session.root(), session.selectedTrack()).getProperty (ids::monitor, false); });
     add ("track.add.newInstrument", "New instrument track", "Track", { key ('M', ctrlAlt()) }, [this] { addTrackOfKind (TrackKind::Midi); });
     add ("track.add.newDrums", "New drum machine track", "Track", {}, [this] { addTrackOfKind (TrackKind::Drums); });
     add ("track.add.newAudio", "New audio track", "Track", { key ('A', ctrlAlt()) }, [this] { addTrackOfKind (TrackKind::Audio); });
@@ -634,6 +803,10 @@ void MainComponent::registerCommands()
 
     // ---- Transport
     add ("transport.play", "Play or stop", "Transport", { key (juce::KeyPress::spaceKey) }, [&s] { s.togglePlay(); });
+    add ("transport.record", "Record", "Transport", { key ('R') }, [&s] { s.toggleRecord(); }, {}, [&s] { return s.isRecording(); });
+    reg.edit ("transport.record")->dynamicName = [&s] { return s.isRecording() ? juce::String ("Stop recording") : juce::String ("Record"); };
+    add ("transport.autopunch", "Autopunch", "Transport", { key ('P', ctrlAlt()) }, [this] { togglePunch(); }, {},
+         [&s] { return (bool) s.root().getProperty (ids::punchOn, false); });
     add ("transport.return", "Return to start", "Transport", { key (juce::KeyPress::homeKey) }, [&s] { s.returnToStart(); });
     add ("transport.cycle", "Cycle", "Transport", { key ('C') }, [&s] { s.toggleCycle(); }, {},
          [&s] { return (bool) s.root().getProperty (ids::loopOn, false); });
@@ -667,6 +840,18 @@ void MainComponent::registerCommands()
          [] { return std::abs (Theme::get().textScale() - 1.0f) < 0.01f; });
     add ("view.text.larger", "Larger text", "View", {}, [&s] { s.setTextScale (Theme::get().textScale() + 0.1f); },
          [] { return Theme::get().textScale() < 1.35f; });
+
+    // ---- Workflows (each previews a table before changing anything)
+    for (const auto& w : workflows::all())
+    {
+        const auto id = w.id;
+        add ("workflows.region." + id, w.name + "...", "Workflows", {},
+             [this, id] { showSheet (std::make_unique<WorkflowSheet> (session, id)); }, {}, {}, true);
+    }
+    add ("view.panes.takes", "Take folder", "View", { key ('T') }, [&s]
+    {
+        s.setLowerPane (s.lowerPane() == LowerPane::Takes ? LowerPane::None : LowerPane::Takes);
+    }, {}, [&s] { return s.lowerPane() == LowerPane::Takes; });
 
     // ---- Help
     add ("help.keys.shortcuts", "Keyboard shortcuts", "Help", {}, [this] { commandPalette.open(); });

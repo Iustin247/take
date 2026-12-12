@@ -1,4 +1,5 @@
 #include "ui/panes/Panes.h"
+#include "core/History.h"
 
 namespace take::ui
 {
@@ -209,7 +210,29 @@ void CommandPalette::setQuery (const juce::String& query)
             shown.push_back ({ text, "Track", [this, id] { session.selectTrack (id); } });
         }
     }
-
+    const auto tempo = session.tempo();
+    for (const auto& comment : doc::container (session.root(), ids::COMMENTS))
+    {
+        const auto t = doc::getTick (comment, ids::t);
+        const auto text = comment.getProperty (ids::text).toString();
+        if (matches (text + " comment"))
+            shown.push_back ({ text, "Comment at " + tempo.formatBarBeat (t), [this, t] { session.setPlayhead (t); } });
+    }
+    for (const auto& snapshot : doc::container (session.root(), ids::SNAPSHOTS))
+    {
+        const auto name = snapshot.getProperty (ids::name).toString();
+        const auto text = "Restore " + name;
+        if (matches (text + " snapshot"))
+        {
+            const auto id = snapshot.getProperty (ids::id).toString();
+            shown.push_back ({ text, "Snapshot", [this, id, name]
+            {
+                session.project().beginGesture ("Restore snapshot");
+                if (snapshots::restore (session.project(), id))
+                    session.setStatus ("Restored " + name + ". The song before it is kept as \"Before restoring " + name + "\".");
+            } });
+        }
+    }
     selected = 0;
     firstShown = 0;
     setSize (getWidth(), idealHeight());

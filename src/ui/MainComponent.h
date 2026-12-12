@@ -5,6 +5,7 @@
 #include "ui/panes/Inspector.h"
 #include "ui/panes/LowerPane.h"
 #include "ui/panes/Panes.h"
+#include "ui/panes/Sheets.h"
 #include "ui/panes/TopBar.h"
 
 namespace take::ui
@@ -27,6 +28,13 @@ public:
     StatusBar& statusBar() noexcept { return status; }
     Inspector& inspectorPane() noexcept { return inspector; }
     LowerPaneView& lowerPane() noexcept { return lower; }
+
+    // The sheet over the window (workflows, snapshots, loudness, deliverables, recover), if one is open.
+    Sheet* sheet() const noexcept { return openSheet.get(); }
+    void showSheet (std::unique_ptr<Sheet> sheet);
+    void closeSheet();
+    void addComment();
+    void editComment (const juce::String& commentId);
 
     // The region menu for the selection, showing only what fits it (right-click, the more button, Shift+F10).
     juce::PopupMenu regionMenu();
@@ -61,6 +69,9 @@ private:
     void chooseOpen();
     void chooseSaveAs (std::function<void()> after);
     void chooseBounce (bool cycleOnly);
+    void chooseImport();
+    void chooseMidiExport();
+    void togglePunch();
     void showDevices();
     void showAbout();
 
@@ -85,5 +96,6 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Component::SafePointer<juce::DialogWindow> devicesWindow;
+    std::unique_ptr<Sheet> openSheet;
 };
 } // namespace take::ui

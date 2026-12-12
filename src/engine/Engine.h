@@ -2,6 +2,7 @@
 
 #include "engine/Effects.h"
 #include "engine/PlanBuilder.h"
+#include "engine/Recorder.h"
 #include "engine/TrackProcessor.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -46,6 +47,17 @@ public:
     // Returns false if too many auditions are waiting.
     bool audition (const PatchParams& sound, float pitch, float velocity, double seconds);
 
+    // ---- recording and monitoring --------------------------------------------------------------------
+    // Input is recorded while the transport plays (not during the count-in). See Recorder.
+    Recorder recorder;
+
+    // Monitoring: up to 4 armed tracks with I on hear their input (first channel, 1 or 2 channels).
+    static constexpr int maxMonitors = 4;
+    void setMonitor (int slot, int firstChannel, int numChannels, float gain, float pan) noexcept;
+    void clearMonitors() noexcept;
+    // Input level of the loudest monitored or recorded channel, for the record meter.
+    std::atomic<float> inputPeak { 0.0f };
+
     // ---- meters (read by the UI) -----------------------------------------------------------------------
     std::atomic<float> mainPeakLeft { 0.0f }, mainPeakRight { 0.0f }, reverbPeak { 0.0f }, echoPeak { 0.0f };
 
@@ -56,6 +68,9 @@ public:
     // ---- audio thread --------------------------------------------------------------------------------
     // Renders numSamples into the outputs (first two channels get left and right; others are cleared).
     void process (float* const* outputs, int numOutputs, int numSamples) noexcept;
+
+    // The device callback's work, without the sample-rate check (also used by tests and the self-test).
+    void processWithInputs (const float* const* inputs, int numInputs, float* const* outputs, int numOutputs, int numSamples) noexcept;
 
     void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs, float* const* outputs,
                                            int numOutputs, int numSamples,
@@ -114,6 +129,16 @@ private:
     std::array<PatchParams, auditionSlots> auditionParams {};
     std::array<std::int64_t, auditionSlots> auditionLeft {};
     void renderAuditions (float* left, float* right, int n) noexcept;
+
+    struct Monitor
+    {
+        std::atomic<int> first { -1 }, num { 0 };
+        std::atomic<float> gain { 1.0f }, pan { 0.0f };
+    };
+    std::array<Monitor, maxMonitors> monitors;
+    const float* const* liveInputs = nullptr;   // audio thread: this callback's inputs
+    int liveNumInputs = 0, liveOffset = 0;
+    void mixMonitors (int n) noexcept;
 
     // published state
     std::atomic<bool> playingNow { false }, countingInNow { false };
