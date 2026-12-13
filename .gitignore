@@ -16,3 +16,6 @@ __pycache__/
 # Test and self-test output
 *.log
 /screenshots/
+
+# Local tool config
+.claude/
