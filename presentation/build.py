@@ -121,7 +121,7 @@ def tw(s, font, size):
     return pdfmetrics.stringWidth(s, font, size)
 
 def tag(s, x, y, col, size=8.5, filled=False, ink=None):
-    """Small mono label in a pill: desktop app / web edition / next."""
+    """Small mono label in a pill: in TAKE today / next."""
     w = tw(s, "MonoM", size) + 12
     h = size + 8
     if filled:
@@ -378,8 +378,7 @@ def p04_how():
              panel=None, beat_lines=False, pad=2, alpha=0.7)
     mono("comp", kx + 12, y + 96, 8, DIM)
     text("Keep a section from either take. Undo anything.", kx + 10, y + 160, 11, DIM, width=seg - 24)
-    tag("DESKTOP APP", 40, 462, DIM)
-    tag("WEB EDITION, BUILT AT HACKSTAGE", 140, 462, ORANGE)
+    tag("IN TAKE TODAY", 40, 462, DIM)
     PAGE[0] += 1
     mono("%02d / 15" % PAGE[0], W - 40, H - 30, 8.5, DIM, anchor="r")
 
@@ -481,8 +480,7 @@ def p06_take_folder():
     # playhead
     ph = gx + bw * 9.4
     line(ph, y + 20, ph, y + 252, ORANGE, 1.8)
-    tag("DESKTOP APP: AUDIO TAKES, ANY BAR RANGE", x + 10, y + 260, DIM)
-    tag("WEB EDITION: COMP BY SECTION, WITH UNDO", x + 290, y + 260, ORANGE)
+    tag("IN TAKE TODAY: RECORDED TAKES, ANY BAR RANGE", x + 10, y + 260, DIM)
     PAGE[0] += 1
     mono("%02d / 15" % PAGE[0], W - 40, H - 30, 8.5, DIM, anchor="r")
 
@@ -492,9 +490,8 @@ def p07_studio():
     text("Five tracks, regions you can move, mute and solo, a volume per track, "
          "and a piano roll behind every region. The two takes are where it starts, not the whole app.",
          40, 262, 13.5, ON_ORANGE, width=300)
-    tag("DESKTOP APP", 40, 366, INK)
-    tag("WEB EDITION", 128, 366, INK)
-    text("Desktop also has an audio editor, a step sequencer, a mixer with 12 effects, automation, a sampler "
+    tag("IN TAKE TODAY", 40, 366, INK)
+    text("It also has an audio editor, a step sequencer, a mixer with 12 effects, automation, a sampler "
          "and a live grid.", 40, 394, 11.5, ON_ORANGE, width=300)
     x, y, w, h = 370, 40, 550, 460
     rect(x, y, w, h, CANVAS, r=10)
@@ -596,13 +593,12 @@ def p09_control():
     lines = (("click", "add a note where you click"),
              ("drag", "move it, or pull its end to make it longer"),
              ("delete", "take it out"),
-             ("play", "on screen, on the computer keyboard, or a USB / MIDI keyboard"))
+             ("play", "on a USB / MIDI keyboard; teach TAKE its knobs with MIDI learn"))
     yy = 190
     for k, v in lines:
         mono(k.upper(), 44, yy + 2, 10, ON_ORANGE, "MonoM")
         yy = text(v, 120, yy, 14, INK, width=250) + 10
-    tag("DESKTOP APP: MIDI KEYBOARDS, MIDI LEARN", 44, 350, INK)
-    tag("WEB EDITION: WEB MIDI, ON-SCREEN PIANO", 44, 376, INK)
+    tag("IN TAKE TODAY: MIDI KEYBOARDS, MIDI LEARN", 44, 350, INK)
     x, y, w, h = 440, 40, 480, 460
     rect(x, y, w, h, CANVAS, r=10)
     mono("MELODY  /  TAKE 02  /  BARS 5-8", x + 16, y + 14, 9, TEXT, "MonoM")
@@ -680,8 +676,7 @@ def p10_ai():
         rect(ex, ey, 5, 74, col, r=2)
         text(nm, ex + 16, ey + 10, 13, TEXT, "SansM")
         text(sub, ex + 16, ey + 32, 10.5, DIM, width=262, lead=1.3)
-    tag("DESKTOP APP: ALL THREE ENGINES", 40, 486, DIM)
-    tag("WEB EDITION: RULE-BASED COMPOSER, NO MODEL IN THE BROWSER", 236, 486, ORANGE)
+    tag("IN TAKE TODAY: ALL THREE ENGINES", 40, 486, DIM)
     PAGE[0] += 1
     mono("%02d / 15" % PAGE[0], W - 40, H - 30, 8.5, DIM, anchor="r")
 
@@ -756,10 +751,10 @@ def p13_hackstage():
     x, y, w = 40, 258, 880
     rect(x, y, w, 158, INK, r=10)
     crit = (("Impact", 30, ORANGE, "Turns 'one more version' from an evening into a click. The artist chooses; nothing is final until kept."),
-            ("Functionality", 25, KEYS, "Desktop app: full studio, 167 test cases, 67-check self-test. Web edition runs the whole flow, built here."),
+            ("Functionality", 25, KEYS, "A full Windows studio: 167 automated test cases and a 67-check self-test run on every build."),
             ("Originality", 20, DRUMS, "Two takes plus a take folder for generated music, comped like vocals."),
             ("Applicability", 15, BASS, "WAV, MIDI, stems, JSON. Fits any studio."),
-            ("Presentation", 10, LEAD, "Live demo of the web edition."))
+            ("Presentation", 10, LEAD, "Live demo of the app."))
     ix, iw = x + 14, w - 28
     cx = ix
     for nm, pct, col, s in crit:
@@ -784,7 +779,7 @@ def p13_hackstage():
     for k in range(70):
         t0 = rnd.random() * 0.97
         rect(rx0 + 6 + (rw - 12) * t0, ry + 31 + rnd.randint(0, 3) * 4, rnd.uniform(4, 16), 3, ORANGE, r=1)
-    mono("web edition, written inside these hours", rx0 + rw, ry + 56, 8, INK, anchor="r")
+    mono("24 hours, 12 to 13 December", rx0 + rw, ry + 56, 8, INK, anchor="r")
     PAGE[0] += 1
     mono("%02d / 15" % PAGE[0], W - 40, 30, 8.5, INK, anchor="r")
 
@@ -834,7 +829,7 @@ def p15_close():
     for i, lvl in enumerate((0.8, 0.8)):
         fader(860 + i * 44, 360, 132, lvl, (LEAD, DRUMS)[i])
         mono("T%d" % (i + 1), 860 + i * 44, 500, 8.5, DIM, anchor="c", font="MonoM")
-    mono("github.com/Iustin247/take  /  AGPL  /  WINDOWS, C++20, JUCE 8", 44, 512, 9, DIM, font="MonoM")
+    mono("github.com/micuchichu/take  /  AGPL  /  WINDOWS, C++20, JUCE 8", 44, 512, 9, DIM, font="MonoM")
     PAGE[0] += 1
 
 
